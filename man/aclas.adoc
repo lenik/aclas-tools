@@ -1,0 +1,201 @@
+= aclas(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: aclas-tools
+:man-linkstyle: blue R <>
+:nofooter:
+
+== Name
+
+aclas - control Aclas ESC/POS label printers
+
+== Synopsis
+
+*aclas* [_global-options_] _command_ [_options_] [_args_...]
+
+== Description
+
+*aclas* talks to Aclas thermal linerless label printers (LPBCCFN / LPB3X class)
+over USB usblp (`/dev/usb/lp*`), Ethernet/Wi-Fi raw TCP (*port 9100*), or a
+CUPS raw queue, using enhanced ESC/POS.
+Commands are global; model plugins (SPI) implement behaviour.
+If *--model* is omitted, the tool auto-detects from USB (vid `0483` / pid `5840`).
+
+Paper width is read live with *GS ( E* function 6 (`a=3`) when bidirectional
+I/O is allowed; otherwise the default is *60 mm*.
+
+== Global options
+
+*-m, --model* _NAME_::
+  Model plugin (e.g. *lpbccfn*). Default: USB auto-detect.
+
+*-d, --device* _PATH_::
+  usblp device node.
+
+*-H, --host* _ADDR_::
+  LAN/Wi-Fi printer IP or hostname (TCP raw ESC/POS).
+
+*-p, --port* _N_::
+  TCP port for *--host* (default *9100*).
+
+*--uri* _socket://HOST:PORT_::
+  Network URI (alternative to *--host* / *--port*).
+
+*--cups* _NAME_::
+  CUPS raw queue for `--via cups`.
+
+*--json*::
+  JSON where applicable.
+
+*-h, --help*::
+  Help. After a command for command help (`media -h`).
+
+Environment: *ACLAS_HOST*, *ACLAS_PORT*, *ACLAS_URI*.
+
+== Commands
+
+=== status
+
+USB / network identity plus ESC/POS probes (paper width) and CUPS queue discovery.
+
+*-q, --quiet*::
+  Exit *0* if a model plugin matches an available device, *1* if unavailable.
+
+=== list
+
+List USB usblp devices. Default: TAB-separated props. Exit *1* when none match
+(with *-j* an empty `[]` is still printed).
+
+*-j, --json* / *-l, --jsonl*::
+  JSON array, or one JSON object per line. +
+*-0*::
+  NUL-terminate records (also after JSON / JSONL output).
+
+*--net*::
+  Also scan LAN for TCP :9100. +
+*--probe*::
+  With *--net*, keep hosts that answer an ESC/POS paper-width query.
+
+=== discover
+
+Scan local IPv4 LAN subnet(s) for TCP :9100, then ESC/POS-probe open ports.
+
+=== media
+
+*info*:: Full report. +
+*geom* / *width*:: Paper width from live query or fallback.
+
+=== cutter
+
+Trigger *GS V* cut (`full`, `partial`, `feed`, …).
+
+=== feed
+
+Feed paper (`--mm`, `--dots`, or `--lines`).
+
+=== print
+
+*aclas print* [_options_] [_FILE_...]
+
+Print a test / QR / Wi-Fi QR / text label with the printer's own glyphs,
+and/or rasterize image and document __FILE__s (PNG, JPEG, GIF, BMP, TIFF, WebP,
+PDF, Markdown, text, HTML, DOCX/ODT via LibreOffice) at 203 dpi into ESC/POS
+*GS v 0* raster pages. Documents go through WeasyPrint (HTML → PDF) and
+PyMuPDF (PDF → raster). Files without a known extension print as plain text
+when they decode as UTF-8 or GB18030.
+
+Each raster page is one linerless segment of *--width* × *--height* mm,
+cut after printing unless *--post none*. The width comes from *--width*, else
+the live *GS ( E* reply, else 60 mm; the height defaults to the width (a square
+page).
+
+*--test*:: Built-in test sticker. +
+*--qr* _DATA_:: QR payload. +
+*--wifi-qr* _PAYLOAD_:: `WIFI:…` payload. +
+*--text* _TEXT_:: Plain text with printer glyphs (`\n` separates lines). +
+*--large*:: Bigger QR and text. +
+*--via* _auto|usblp|cups|net_:: Transport. +
+*--preview*:: Build a PDF preview and do not send. Without *-o*, write a
+  temporary multi-page PDF and open it.
+
+*-o*, *--output* _PREFIX_::
+  With *--preview*, write one PDF per page as ``PREFIX_N.pdf``, or
+  ``DIR/N.pdf`` when _PREFIX_ is a directory.
+
+*--width* _MM_, *--height* _MM_::
+  Page geometry for image/document pages (height default = width).
+
+*-n, --copies* _N_::
+  Copies of each page or label.
+
+*--post* _cut|keep|none_::
+  After each raster page: *cut* (default, *GS V 65 0*), *keep* (same as cut),
+  or *none* (pages run on without a cut).
+
+*-l, --landscape* / *-p, --portrait*::
+  Force content orientation. Auto orientation matches the page's long edge;
+  on a square page content keeps its native orientation. Documents default to
+  portrait layout.
+
+*--scale* _none|fit|fit-width|fit-height_::
+  Scale mode (images default *fit*, documents default *none*).
+
+*--fit* _fill|cover|contain|none_::
+  Object-fit on one page (alone implies *--scale fit*; images default *cover*,
+  documents *contain*). *--scale-up* lets contain / fit-width / fit-height enlarge.
+
+*--fit-count* _min|normal|N_::
+  Page budget. *min* (default): fewest pages whose cross-axis fill stays at or
+  above *--min-fill*. *normal*: full-bleed pagination. _N_: hard maximum.
+
+*--min-fill* _R_::
+  Minimum cross-axis fill for *--fit-count min* (default *0.62*).
+
+*--min-font-size* _SIZE_::
+  Floor for scale-down (CSS length; default unit *pt*, default *6*).
+
+*--font-sans* / *--font-serif* / *--font-mono* _CSS_::
+  Body / blockquote / code stacks. Defaults: Segoe UI… + Noto Sans CJK;
+  Georgia… + Noto Serif CJK; PT Mono / Fira Code.
+
+*--font-family* _CSS_::
+  Extra fallback appended to sans/serif/mono.
+
+*--font-size* _SIZE_::
+  Body size (CSS length; default unit *pt*, default *11*).
+
+*--line-height* _N_::
+  CSS line-height (default *1.35*).
+
+*--margin* _T[,R[,B[,L]]]_::
+  CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%).
+
+*--image-type* _portrait|animal|food|landscape|product|scan|anime_::
+  Dither and tone preset. Explicit *--dither*, *--threshold*, *--brightness*,
+  *--contrast*, *--exposure*, *--channel* override it.
+
+*--dither* _NAME_::
+  *none*, *threshold*, *floyd* (default), *ordered*, *bluenoise*, *atkinson*,
+  *jarvis*, *stucki*, *ostromoukhov*, *zhoufang*, *structure*.
+
+Examples:
+
+  aclas print photo.jpg --image-type portrait
+  aclas print notes.md --scale fit
+  aclas print notes.md --scale fit --height 100 --font-size 10
+  aclas print report.pdf --scale fit --fit-count normal
+  aclas print --preview todo.md
+
+=== raw
+
+Send raw ESC/POS bytes (stdin / *-f* / *-c*).
+
+== See also
+
+*xprinter*(1), cups(1), lp(1)
+
+== Bugs
+
+Report issues at https://github.com/lenik/aclas-tools

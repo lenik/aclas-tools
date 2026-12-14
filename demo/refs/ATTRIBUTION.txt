@@ -1,0 +1,14 @@
+Reference photos for dither / --photo-type presets (Unsplash License).
+https://unsplash.com/license
+
+portrait.jpg   unsplash photo-1544005313-94ddf0286df2
+animal.jpg     unsplash photo-1474511320723-9a56873867b5
+food.jpg       unsplash photo-1565299624946-b28f40a0ae38
+landscape.jpg  unsplash photo-1506905925346-21bda4d32df4
+product.jpg    unsplash photo-1523275335684-37898b6baf30
+scan.jpg       generated document fixture (text + diagram + barcode)
+anime.jpg      unsplash photo-1578662996442-48f60103fc96
+
+Local tuning assets (not Unsplash):
+portrait-me.jpg  = ../me.jpg
+anime-lenik.png  = ../lenik.png

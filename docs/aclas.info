@@ -1,0 +1,165 @@
+This is aclas.info, produced by makeinfo version 7.1.1 from aclas.texi.
+
+
+File: aclas.info,  Node: Top,  Next: aclas-tools User Guide,  Up: (dir)
+
+aclas-tools User Guide
+**********************
+
+* Menu:
+
+* aclas-tools User Guide::
+
+ -- The Detailed Node Listing --
+
+aclas-tools User Guide
+
+* 1 Introduction::
+* 2 Device access::
+* 3 Paper width::
+* 4 QR labels::
+* 5 Models::
+
+2. Device access
+
+* 21 Network::
+
+
+File: aclas.info,  Node: aclas-tools User Guide,  Prev: Top,  Up: Top
+
+1 aclas-tools User Guide
+************************
+
+Lenik <aclas-tools@bodz.net>
+version 0.1.0, 2026 Table of Contents
+   • *note 1.  Introduction: #_introduction.
+   • *note 2.  Device access: #_device_access.
+        • *note 2.1.  Network: #_network.
+
+   • *note 3.  Paper width: #_paper_width.
+   • *note 4.  QR labels: #_qr_labels.
+   • *note 5.  Models: #_models.
+
+* Menu:
+
+* 1 Introduction::
+* 2 Device access::
+* 3 Paper width::
+* 4 QR labels::
+* 5 Models::
+
+
+File: aclas.info,  Node: 1 Introduction,  Next: 2 Device access,  Up: aclas-tools User Guide
+
+1.1 1. Introduction
+===================
+
+*aclas-tools* is a CLI for Aclas ESC/POS linerless label printers
+(LPBCCFN / LPB3X class).  It mirrors the command style of
+*xprinter-tools*, but speaks enhanced ESC/POS instead of TSPL. Vendor
+and family references used while implementing the tool live under
+‘docs/vendor/’ (Aclas PP7X/PP8X command manuals, Epson ESC/POS QR / ‘GS
+( E’ notes, LPB3X product specs).
+
+
+File: aclas.info,  Node: 2 Device access,  Next: 3 Paper width,  Prev: 1 Introduction,  Up: aclas-tools User Guide
+
+1.2 2. Device access
+====================
+
+# from the build tree
+./build/aclas status
+
+# needs read/write on /dev/usb/lpN (group lp) or:
+aclas --docker status
+
+# LAN / Wi-Fi (Aclas Ethernet default: TCP port 9100)
+aclas discover
+aclas --host 192.168.16.50 status
+aclas --uri socket://192.168.16.50:9100 print --test
+
+# or print via CUPS raw queue
+aclas print --test --via cups
+
+   Install the packaged udev rule (‘99-aclas-label-printer.rules’) so
+seat users can open ‘0483:5840’ bidirectionally for paper-width queries.
+
+* Menu:
+
+* 21 Network::
+
+
+File: aclas.info,  Node: 21 Network,  Up: 2 Device access
+
+1.2.1 2.1. Network
+------------------
+
+Aclas Ethernet/Wi-Fi drivers install a *TCP* port (default *9100*) that
+accepts the same ESC/POS byte stream as USB. Use ‘--host’ / ‘--uri’, or
+set ‘ACLAS_HOST’.  ‘aclas discover’ scans local LAN subnets for open
+:9100 and probes with ‘GS ( E’ so unrelated JetDirect devices can be
+filtered.
+
+
+File: aclas.info,  Node: 3 Paper width,  Next: 4 QR labels,  Prev: 2 Device access,  Up: aclas-tools User Guide
+
+1.3 3. Paper width
+==================
+
+Live query: *ESC @* then *GS ( E* ‘fn=6 a=3’ (‘1D 28 45 02 00 06 03’).
+Reply is typically ‘1F’ + decimal millimetres (or tenths of mm such as
+‘600’ → 60 mm).  Fallback: 60 mm.
+
+
+File: aclas.info,  Node: 4 QR labels,  Next: 5 Models,  Prev: 3 Paper width,  Up: aclas-tools User Guide
+
+1.4 4. QR labels
+================
+
+QR printing uses Epson-compatible *GS ( k* (model 2, ECC M, store +
+print).  Text is encoded as *GB18030* (Aclas character set).  Layout
+matches the Wi-Fi sticker used by ‘nm-connection-screen’: centered
+title, QR, SSID / password lines, then feed-and-cut (‘GS V 65 n’).
+
+aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home --large
+aclas print --qr 'https://example.com' --title Demo --line 'scan me'
+
+
+File: aclas.info,  Node: 5 Models,  Prev: 4 QR labels,  Up: aclas-tools User Guide
+
+1.5 5. Models
+=============
+
+Plugin             Hardware
+--------------------------------------------------------------------------
+‘lpbccfn’          Aclas LPBCCFN / LPB3X-class USB (‘0483:5840’), 203
+                   dpi, linerless + cutter
+
+   Version 0.1.0
+Last updated 2026-12-14 13:00:34 +0800
+
+
+
+Tag Table:
+Node: Top73
+Node: aclas-tools User Guide411
+Ref: #aclas-tools-user-guide535
+Node: 1 Introduction961
+Ref: #_introduction1098
+Node: 2 Device access1473
+Ref: #_device_access1634
+Node: 21 Network2146
+Ref: #_network2246
+Node: 3 Paper width2559
+Ref: #_paper_width2713
+Node: 4 QR labels2908
+Ref: #_qr_labels3051
+Node: 5 Models3474
+Ref: #_models3589
+
+End Tag Table
+
+
+Local Variables:
+coding: utf-8
+End:

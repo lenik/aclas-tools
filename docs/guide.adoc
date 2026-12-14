@@ -1,0 +1,74 @@
+= aclas-tools User Guide
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:toc: left
+:toclevels: 3
+:sectnums:
+:icons: font
+:source-highlighter: rouge
+
+== Introduction
+
+*aclas-tools* is a CLI for Aclas ESC/POS linerless label printers
+(LPBCCFN / LPB3X class). It mirrors the command style of *xprinter-tools*,
+but speaks enhanced ESC/POS instead of TSPL.
+
+Vendor and family references used while implementing the tool live under
+`docs/vendor/` (Aclas PP7X/PP8X command manuals, Epson ESC/POS QR /
+`GS ( E` notes, LPB3X product specs).
+
+== Device access
+
+----
+# from the build tree
+./build/aclas status
+
+# needs read/write on /dev/usb/lpN (group lp) or:
+aclas --docker status
+
+# LAN / Wi-Fi (Aclas Ethernet default: TCP port 9100)
+aclas discover
+aclas --host 192.168.16.50 status
+aclas --uri socket://192.168.16.50:9100 print --test
+
+# or print via CUPS raw queue
+aclas print --test --via cups
+----
+
+Install the packaged udev rule (`99-aclas-label-printer.rules`) so seat users
+can open `0483:5840` bidirectionally for paper-width queries.
+
+=== Network
+
+Aclas Ethernet/Wi-Fi drivers install a **TCP** port (default **9100**) that
+accepts the same ESC/POS byte stream as USB. Use `--host` / `--uri`, or set
+`ACLAS_HOST`. `aclas discover` scans local LAN subnets for open :9100 and
+probes with `GS ( E` so unrelated JetDirect devices can be filtered.
+
+== Paper width
+
+Live query: *ESC @* then *GS ( E* `fn=6 a=3`
+(`1D 28 45 02 00 06 03`). Reply is typically `1F` + decimal millimetres
+(or tenths of mm such as `600` → 60 mm). Fallback: 60 mm.
+
+== QR labels
+
+QR printing uses Epson-compatible *GS ( k* (model 2, ECC M, store + print).
+Text is encoded as *GB18030* (Aclas character set). Layout matches the
+Wi-Fi sticker used by `nm-connection-screen`: centered title, QR, SSID /
+password lines, then feed-and-cut (`GS V 65 n`).
+
+----
+aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home --large
+aclas print --qr 'https://example.com' --title Demo --line 'scan me'
+----
+
+== Models
+
+[cols="1,3"]
+|===
+| Plugin | Hardware
+
+| `lpbccfn`
+| Aclas LPBCCFN / LPB3X-class USB (`0483:5840`), 203 dpi, linerless + cutter
+|===
