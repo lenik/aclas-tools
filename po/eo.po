@@ -1,0 +1,16 @@
+# Esperanto translations for aclas-tools.
+# Copyright (C) 2026 Lenik
+# This file is distributed under the same license as the aclas-tools package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: aclas-tools 0.1.0\n"
+"Report-Msgid-Bugs-To: aclas-tools@bodz.net\n"
+"POT-Creation-Date: 2026-12-14 12:34+0800\n"
+"PO-Revision-Date: 2026-12-14 12:34+0800\n"
+"Last-Translator: Lenik <aclas-tools@bodz.net>\n"
+"Language-Team: Esperanto\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"

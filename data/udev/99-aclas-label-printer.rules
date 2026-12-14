@@ -1,0 +1,4 @@
+# ACLAS USB ESC/POS label printers (LPBCCFN / LPB3X class) — allow seat user I/O
+# so paper-width queries (bidirectional usblp) work without being root.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="5840", MODE="0664", GROUP="lp", TAG+="uaccess"
+SUBSYSTEM=="usbmisc", KERNEL=="lp*", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5840", MODE="0664", GROUP="lp", TAG+="uaccess"

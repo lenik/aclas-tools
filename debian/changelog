@@ -1,0 +1,46 @@
+aclas-tools (0.2.0) unstable; urgency=medium
+
+  [ Lenik (谢继雷) ]
+  * print: rasterize images and documents (png/jpg/gif/bmp/tiff/webp,
+    pdf/md/txt/html/docx) to ESC/POS GS v 0 pages via the WeasyPrint +
+    PyMuPDF pipeline ported from xprinter-tools; extensionless text
+    files print as txt.
+  * print: --fit-count min|normal|N with --min-fill (default 0.62) and
+    --min-font-size (default 6pt) so long documents paginate instead of
+    shrinking to a hairline.
+  * print: auto landscape/portrait matching (-l/-p to force); square
+    pages keep native orientation.
+  * print: --font-sans/--font-serif/--font-mono/--font-family (shared
+    fallback) with Segoe/Georgia/PT Mono+Fira + Noto CJK defaults;
+    --font-size/--line-height for md/txt/html.
+  * print: --preview (replaces --check) writes PDF page previews;
+    -o/--output PREFIX → prefix_N.pdf or dir/N.pdf; omit -o to open a
+    temp multi-page PDF.
+  * print: --scale/--fit/--scale-up, --dither, --image-type presets,
+    --threshold, --brightness/--contrast/--exposure/--channel,
+    --margin(s), -n/--copies, --post cut|none|keep.
+  * print: page geometry is --width (else live GS ( E, else 60 mm) x
+    --height (default = width); one cut per page.
+  * escpos: PaperGeometry, GS v 0 raster packing (set bit = black) and
+    build_raster_job (banded raster, ESC J for blank rows).
+  * list: -j prints [] and exits 1 when empty; -0 also NUL-terminates
+    JSON/JSONL; honour --device filter.
+  * debian: depend on python3-pil; recommend markdown, pymdownx,
+    weasyprint, pymupdf, python3-docx.
+
+  [ Lenik ]
+  * print: merge --margin into CSS shorthand T[,R[,B[,L]]] with units; -
+    -font-size/--min-font-size accept CSS lengths
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 14:41:44 +0800
+
+aclas-tools (0.1.0) unstable; urgency=medium
+
+  * Initial release: aclas CLI for Aclas LPBCCFN / LPB3X-class ESC/POS
+    linerless label printers (status, list, media width, feed, cutter,
+    QR / Wi-Fi QR / text print via usblp or CUPS).
+  * Install udev rule for USB 0483:5840 seat access.
+  * LAN/Wi-Fi: --host/--port/--uri (TCP :9100 raw), ACLAS_HOST env,
+    discover / list --net, --via net.
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 14 Dec 2026 12:56:00 +0800
