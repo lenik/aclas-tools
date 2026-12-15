@@ -397,6 +397,9 @@ class LpbccfnPlugin(ModelPlugin):
             orientation: labelutils.OrientationName = "landscape"
         elif getattr(args, "portrait", False):
             orientation = "portrait"
+        elif bool(getattr(geo, "continuous", False)):
+            # Infinite-length roll: paper long edge is the feed → portrait.
+            orientation = "portrait"
         else:
             orientation = "auto"
 
