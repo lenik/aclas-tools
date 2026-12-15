@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -56,15 +57,13 @@ class LpbccfnPlugin(ModelPlugin):
         return score
 
     def _query_width_mm(self, device: Transport) -> Optional[int]:
-        with device:
-            raw = device.transact(
-                escpos.init() + escpos.query_paper_width(),
-                wait=0.6,
-            )
-        if not raw:
-            return None
-        mm = escpos.parse_paper_width_reply(raw, fallback_mm=-1)
-        return None if mm < 0 else mm
+        """Live paper-width query — disabled on LPBCCFN.
+
+        ``GS ( E`` fn6 is not implemented: the printer burns
+        ``This command is not supported`` on the label instead of replying.
+        Width comes from ``--width`` / media cache / :data:`DEFAULT_WIDTH_MM`.
+        """
+        return None
 
     def contribute_status(
         self,
@@ -95,25 +94,21 @@ class LpbccfnPlugin(ModelPlugin):
                 note="" if queue else "no ACLAS CUPS queue",
             )
         )
-        try:
-            mm = self._query_width_mm(device)
-            items.append(
-                StatusItem(
-                    key="paper_width_mm",
-                    value=mm if mm is not None else DEFAULT_WIDTH_MM,
-                    source="lpbccfn/escpos",
-                    note="" if mm is not None else "fallback; GS ( E no reply",
-                )
+        cached = cache.load_media_cache(**self._cache_ids(info))
+        cgeo = cache.cache_geometry(cached) if cached else {}
+        mm = cgeo.get("width_mm")
+        items.append(
+            StatusItem(
+                key="paper_width_mm",
+                value=float(mm) if mm is not None else float(DEFAULT_WIDTH_MM),
+                source="cache" if mm is not None else "fallback",
+                note=(
+                    "GS ( E unsupported on LPBCCFN (prints error on paper)"
+                    if mm is None
+                    else "from media cache"
+                ),
             )
-        except OSError as e:
-            items.append(
-                StatusItem(
-                    key="paper_width_mm",
-                    value=DEFAULT_WIDTH_MM,
-                    source="lpbccfn/escpos",
-                    note=f"I/O error: {e}",
-                )
-            )
+        )
         return items
 
     def _cache_ids(self, info: Optional[DeviceInfo]) -> dict[str, str]:
@@ -141,15 +136,13 @@ class LpbccfnPlugin(ModelPlugin):
         if topic == "apply":
             return self._media_apply(g, args, info)
 
-        live_mm: Optional[int] = None
-        try:
-            live_mm = self._query_width_mm(self.open_device(g, info))
-        except OSError:
-            live_mm = None
+        # Do not send GS ( E — LPBCCFN prints "This command is not supported".
         cached = cache.load_media_cache(**self._cache_ids(info))
         cgeo = cache.cache_geometry(cached) if cached else {}
-        width = live_mm if live_mm is not None else (
-            cgeo.get("width_mm") if cgeo.get("width_mm") is not None else DEFAULT_WIDTH_MM
+        width = (
+            cgeo.get("width_mm")
+            if cgeo.get("width_mm") is not None
+            else DEFAULT_WIDTH_MM
         )
         continuous = bool(cgeo.get("continuous")) if cached else True
         height = None if continuous else cgeo.get("height_mm")
@@ -158,19 +151,18 @@ class LpbccfnPlugin(ModelPlugin):
             "width_mm": width,
             "height_mm": height,
             "continuous": continuous,
-            "live": live_mm is not None,
+            "live": False,
             "dpi": escpos.HEAD_DPI,
             "printable_max_mm": 72,
             "supported_widths_mm": [40, 58, 60, 80],
-            "source": "gs_e_fn6" if live_mm is not None else (
-                "cache" if cached else "fallback"
-            ),
+            "source": "cache" if cached else "fallback",
+            "note": "GS ( E unsupported on LPBCCFN",
             "cache": str(cache.media_cache_path(**self._cache_ids(info)))
             if cached
             else None,
         }
         if topic == "width":
-            return {"paper_width_mm": width, "live": live_mm is not None}
+            return {"paper_width_mm": width, "live": False, "source": data["source"]}
         if topic == "height":
             return {
                 "height_mm": height,
@@ -236,12 +228,32 @@ class LpbccfnPlugin(ModelPlugin):
             "continuous": continuous,
             "usable_for_print": True,
         }
+        # Preserve or set edge calibration (debug frame / printable band).
+        for key, attr in (
+            ("calibrate_left_mm", "calibrate_left"),
+            ("calibrate_right_mm", "calibrate_right"),
+            ("calibrate_top_mm", "calibrate_top"),
+            ("calibrate_bottom_mm", "calibrate_bottom"),
+            ("calibrate_y_mm", "calibrate_y"),
+            ("deadzone_top_mm", "deadzone_top"),
+        ):
+            val = getattr(args, attr, None)
+            if val is not None:
+                media[key] = float(val)
+            elif cgeo.get(key) is not None:
+                media[key] = cgeo[key]
         path = self._save_cache(media, info, source="media apply")
         return {
             "applied": True,
             "width_mm": width_f,
             "height_mm": height_f,
             "continuous": continuous,
+            "calibrate_left_mm": media.get("calibrate_left_mm"),
+            "calibrate_right_mm": media.get("calibrate_right_mm"),
+            "calibrate_top_mm": media.get("calibrate_top_mm"),
+            "calibrate_bottom_mm": media.get("calibrate_bottom_mm"),
+            "calibrate_y_mm": media.get("calibrate_y_mm"),
+            "deadzone_top_mm": media.get("deadzone_top_mm"),
             "cache": str(path),
             "note": (
                 "infinite-length / unfixed stock (fit-count=min → one content-sized page)"
@@ -291,7 +303,10 @@ class LpbccfnPlugin(ModelPlugin):
         args: argparse.Namespace,
         info: Optional[DeviceInfo],
     ) -> escpos.PaperGeometry:
-        """CLI > live GS ( E width > local media cache. Never invent height.
+        """CLI > local media cache > default width. Never invent height.
+
+        Live ``GS ( E`` width is not used on LPBCCFN (firmware prints
+        ``This command is not supported`` on the label).
 
         Continuous / infinite-length media (omit --height, or cache with
         continuous=true): tall virtual page for layout; emit path sizes to
@@ -306,13 +321,6 @@ class LpbccfnPlugin(ModelPlugin):
         cached = cache.load_media_cache(**self._cache_ids(info))
         cgeo = cache.cache_geometry(cached) if cached else {}
 
-        if width is None:
-            try:
-                width = self._query_width_mm(self.open_device(g, info))
-                if width is not None:
-                    source = "printer"
-            except (OSError, TypeError, ValueError):
-                width = None
         if width is None and cgeo.get("width_mm") is not None:
             width = cgeo["width_mm"]
             source = "cache"
@@ -423,6 +431,28 @@ class LpbccfnPlugin(ModelPlugin):
             margin_text,
             ref_mm=geo.width_mm,
             font_pt=font_size_pt,
+        )
+        # Floor each side at media-cache calibrate (max, not sum). Keep ~1 mm
+        # inside the calibrate line so --debug dashes do not paint over the
+        # first glyph stem (T/F were bisected when margin==cal).
+        from ..escpos_backend import BACKEND as _be
+
+        _CLEAR_MM = 1.0
+
+        def _floor(side: str, cal_attr: str) -> float:
+            css = float(getattr(margins, side, 0) or 0)
+            cal = getattr(_be, cal_attr, None)
+            if cal is None:
+                return css
+            cal_f = float(cal)
+            need = cal_f + (_CLEAR_MM if cal_f > 0 else 0.0)
+            return max(css, need)
+
+        margins = labelutils.MarginsMm(
+            left=_floor("left", "calibrate_left_mm"),
+            right=_floor("right", "calibrate_right_mm"),
+            top=_floor("top", "calibrate_top_mm"),
+            bottom=_floor("bottom", "calibrate_bottom_mm"),
         )
         scale_up = bool(getattr(args, "scale_up", False))
         continuous = bool(getattr(geo, "continuous", False))
@@ -577,6 +607,7 @@ class LpbccfnPlugin(ModelPlugin):
         copies = max(1, int(getattr(args, "copies", 1) or 1))
         post: escpos.PostAction = getattr(args, "post", None) or "cut"
         files = [str(f) for f in (getattr(args, "files", None) or [])]
+        debug = bool(getattr(args, "debug", False))
 
         try:
             geo = self._paper_geometry(g, args, info)
@@ -585,25 +616,56 @@ class LpbccfnPlugin(ModelPlugin):
             return 2
         width_mm = int(round(geo.width_mm))
 
+        from ..escpos_backend import BACKEND
+
         jobs: list[tuple[bytes, Any, str]] = []
-        glyph = self._glyph_job(args, width_mm)
-        if glyph is not None:
-            jobs.append((glyph * copies, None, "built-in ESC/POS label"))
-        if files:
-            try:
-                jobs.extend(
-                    self._render_files(files, geo, args, copies=copies, post=post)
-                )
-            except (ValueError, RuntimeError, OSError) as e:
-                print(f"print: {e}", file=sys.stderr)
-                return 2
-            except ImportError as e:
-                print(
-                    f"print: {e} (image/doc printing needs python3-pil; docs also "
-                    "need weasyprint, python3-pymupdf, python3-markdown)",
-                    file=sys.stderr,
-                )
-                return 2
+        prev_debug = bool(getattr(BACKEND, "debug_marks", False))
+        prev_cal = (
+            getattr(BACKEND, "calibrate_left_mm", None),
+            getattr(BACKEND, "calibrate_right_mm", None),
+            getattr(BACKEND, "calibrate_top_mm", None),
+            getattr(BACKEND, "calibrate_bottom_mm", None),
+            getattr(BACKEND, "calibrate_y_mm", None),
+            getattr(BACKEND, "deadzone_top_mm", None),
+        )
+        BACKEND.debug_marks = debug
+        cached = cache.load_media_cache(**self._cache_ids(info))
+        cgeo = cache.cache_geometry(cached) if cached else {}
+        BACKEND.calibrate_left_mm = cgeo.get("calibrate_left_mm")
+        BACKEND.calibrate_right_mm = cgeo.get("calibrate_right_mm")
+        BACKEND.calibrate_top_mm = cgeo.get("calibrate_top_mm")
+        BACKEND.calibrate_bottom_mm = cgeo.get("calibrate_bottom_mm")
+        BACKEND.calibrate_y_mm = cgeo.get("calibrate_y_mm")
+        BACKEND.deadzone_top_mm = cgeo.get("deadzone_top_mm")
+        try:
+            glyph = self._glyph_job(args, width_mm)
+            if glyph is not None:
+                jobs.append((glyph * copies, None, "built-in ESC/POS label"))
+            if files:
+                try:
+                    jobs.extend(
+                        self._render_files(files, geo, args, copies=copies, post=post)
+                    )
+                except (ValueError, RuntimeError, OSError) as e:
+                    print(f"print: {e}", file=sys.stderr)
+                    return 2
+                except ImportError as e:
+                    print(
+                        f"print: {e} (image/doc printing needs python3-pil; docs also "
+                        "need weasyprint, python3-pymupdf, python3-markdown)",
+                        file=sys.stderr,
+                    )
+                    return 2
+        finally:
+            BACKEND.debug_marks = prev_debug
+            (
+                BACKEND.calibrate_left_mm,
+                BACKEND.calibrate_right_mm,
+                BACKEND.calibrate_top_mm,
+                BACKEND.calibrate_bottom_mm,
+                BACKEND.calibrate_y_mm,
+                BACKEND.deadzone_top_mm,
+            ) = prev_cal
 
         if not jobs:
             print(
@@ -702,6 +764,18 @@ class LpbccfnPlugin(ModelPlugin):
                 to_cache["height_mm"] = None
             else:
                 to_cache["height_mm"] = geo.height_mm
+            # Keep paper-edge calibration across print saves.
+            if cached:
+                for key in (
+                    "calibrate_left_mm",
+                    "calibrate_right_mm",
+                    "calibrate_top_mm",
+                    "calibrate_bottom_mm",
+                    "calibrate_y_mm",
+                    "deadzone_top_mm",
+                ):
+                    if cached.get(key) is not None:
+                        to_cache[key] = cached[key]
             self._save_cache(to_cache, info, source="print")
         return rc
 
@@ -745,6 +819,12 @@ class LpbccfnPlugin(ModelPlugin):
             else:
                 mode = "usblp"
 
+        try:
+            escpos.assert_job_commands(job)
+        except ValueError as e:
+            print(f"print: {e}", file=sys.stderr)
+            return 2
+
         if mode == "cups":
             job_id = cups_mod.print_raw(job, queue=g.cups, title=title)
             if g.verbose:
@@ -753,8 +833,17 @@ class LpbccfnPlugin(ModelPlugin):
 
         device = self.open_device(g, info)
         with device:
-            device.write(job)
+            # Long GS v 0 jobs sometimes ignore a cut glued on the same write;
+            # QR stickers cut reliably — flush body, then send GS V alone.
+            body, cut_bytes = escpos.split_trailing_cut(job)
+            device.write(body)
+            if cut_bytes:
+                time.sleep(0.2)
+                device.write(cut_bytes)
         kind = "net" if isinstance(device, NetworkDevice) else "usblp"
         if g.verbose:
-            print(f"{kind} {device.path} bytes={len(job)}")
+            print(
+                f"{kind} {device.path} bytes={len(job)}"
+                + (f" cut={len(cut_bytes)}" if cut_bytes else "")
+            )
         return 0

@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>aclas-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;aclas-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.2.4,</span>
+<span id="revnumber">version 0.2.2,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -505,7 +505,8 @@ can open <code>0483:5840</code> bidirectionally for paper-width queries.</p>
 <p>Aclas Ethernet/Wi-Fi drivers install a <strong>TCP</strong> port (default <strong>9100</strong>) that
 accepts the same ESC/POS byte stream as USB. Use <code>--host</code> / <code>--uri</code>, or set
 <code>ACLAS_HOST</code>. <code>aclas discover</code> scans local LAN subnets for open :9100 and
-probes with <code>GS ( E</code> so unrelated JetDirect devices can be filtered.</p>
+probes open :9100 (LPBCCFN does not use Epson <code>GS ( E</code> width; that command
+prints “This command is not supported” on this firmware).</p>
 </div>
 </div>
 </div>
@@ -514,9 +515,9 @@ probes with <code>GS ( E</code> so unrelated JetDirect devices can be filtered.<
 <h2 id="_paper_width">3. Paper width</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>Live query: <strong>ESC @</strong> then <strong>GS ( E</strong> <code>fn=6 a=3</code>
-(<code>1D 28 45 02 00 06 03</code>). Reply is typically <code>1F</code> + decimal millimetres
-(or tenths of mm such as <code>600</code> → 60 mm). Fallback: 60 mm.</p>
+<p><code>--width</code>, else <code>~/.cache/aclas-tools</code> media cache, else 60 mm.
+Epson <strong>GS ( E</strong> <code>fn=6 a=3</code> is documented for TM-class printers and is
+<strong>not</strong> sent to LPBCCFN.</p>
 </div>
 <div class="paragraph">
 <p>Current media lives in <code>~/.cache/aclas-tools/media-*.json</code> (same idea as
@@ -578,8 +579,8 @@ aclas print --qr 'https://example.com' --title Demo --line 'scan me'</pre>
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.2.4<br>
-Last updated 2026-12-15 14:10:00 UTC
+Version 0.2.2<br>
+Last updated 2026-12-15 23:34:43 +0800
 </div>
 </div>
 </body>

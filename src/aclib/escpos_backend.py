@@ -20,6 +20,15 @@ class EscposBackend:
 
     dpi: int = escpos.DPI
     default_post: str = "cut"
+    # Set for one print_job when ``aclas print --debug`` (corner marks + serial).
+    debug_marks: bool = False
+    # Media-cache paper-edge calibration (mm); None → escpos defaults.
+    calibrate_left_mm: Optional[float] = None
+    calibrate_right_mm: Optional[float] = None
+    calibrate_top_mm: Optional[float] = None
+    calibrate_bottom_mm: Optional[float] = None
+    calibrate_y_mm: Optional[float] = None  # legacy: sets top+bottom together
+    deadzone_top_mm: Optional[float] = None  # paper top → first printable (mm)
 
     def mm_to_dots(self, mm: float, *, dpi: Optional[int] = None) -> int:
         return escpos.mm_to_dots(mm, dpi=dpi or self.dpi)
@@ -36,7 +45,9 @@ class EscposBackend:
         *,
         post: escpos.PostAction = "cut",
     ) -> bytes:
-        return escpos.build_raster_job(mono, geo, plan, post=post)
+        return escpos.build_raster_job(
+            mono, geo, plan, post=post, debug=bool(self.debug_marks)
+        )
 
 
 BACKEND = EscposBackend()

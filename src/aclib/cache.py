@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Lenik <aclas-tools@bodz.net>
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Local media/settings cache (XDG). Live GS ( E width wins when readable."""
+"""Local media/settings cache (XDG). Width/height for models without live probe."""
 
 from __future__ import annotations
 
@@ -89,6 +89,15 @@ def save_media_cache(
     height = media.get("height_mm")
     if continuous:
         height = None
+    def _cal(key: str, default: Optional[float]) -> Optional[float]:
+        v = media.get(key, default)
+        if v is None or v == "":
+            return default
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return default
+
     payload = {
         "saved_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "source": source,
@@ -98,6 +107,14 @@ def save_media_cache(
         "width_mm": media.get("width_mm"),
         "height_mm": height,
         "continuous": continuous,
+        # Debug/print-area frame vs paper edge (mm), from live calibration.
+        "calibrate_left_mm": _cal("calibrate_left_mm", None),
+        "calibrate_right_mm": _cal("calibrate_right_mm", None),
+        "calibrate_top_mm": _cal("calibrate_top_mm", None),
+        "calibrate_bottom_mm": _cal("calibrate_bottom_mm", None),
+        "calibrate_y_mm": _cal("calibrate_y_mm", None),
+        # Unprintable lead after cut (head↔cutter); not a frame inset.
+        "deadzone_top_mm": _cal("deadzone_top_mm", None),
     }
     path = media_cache_path(serial=serial, vid_pid=vid_pid, model=model)
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -125,6 +142,12 @@ def cache_geometry(cache: dict[str, Any]) -> dict[str, Any]:
         "width_mm": f("width_mm"),
         "height_mm": height,
         "continuous": continuous,
+        "calibrate_left_mm": f("calibrate_left_mm"),
+        "calibrate_right_mm": f("calibrate_right_mm"),
+        "calibrate_top_mm": f("calibrate_top_mm"),
+        "calibrate_bottom_mm": f("calibrate_bottom_mm"),
+        "calibrate_y_mm": f("calibrate_y_mm"),
+        "deadzone_top_mm": f("deadzone_top_mm"),
     }
 
 

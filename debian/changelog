@@ -1,3 +1,74 @@
+aclas-tools (0.2.5) UNRELEASED; urgency=medium
+
+  * print: raster cut trailer matches pre-refactor nm-connection-screen
+    label_print.c — after raster, centered space line + GS V 65 n=MARGIN
+    (bottom margin is the cut feed; no extra ESC J before cut).
+  * print: --debug marks printable area with L-brackets and #serial at
+    top-left and bottom-right (small font); serial also printed on
+    stderr.
+  * print: drop ESC a before raster cut trailer — after GS v 0 it
+    printed as unsupported and skipped the cutter; keep LF+GS V 65
+    n=MARGIN only.
+  * print: --debug marks only the emitted raster box (same GS v 0
+    framing as normal) — full-page debug emit left the last label uncut.
+  * print: raster cut trailer matches QR (ESC J gap + ESC a + LF + GS V
+    65); usblp/net send cut in a second write after 0.2s so long GS v 0
+    jobs do not drop the cutter.
+  * print: --debug uses thick full-box border + large #serial (TTF) and
+    native 2x glyph line before cut; raster cut back to LF+GS V 65 only
+    (QR-style ESC a-after-gap trailer was flaky on MD).
+  * print: --debug frame is 1px dashed and inset ~0.8mm so L/R edges
+    stay on paper (fat stroke was clipped).
+  * print: --debug frame insets L=2.5mm R=1.5mm (width skew); smaller
+    in-box #serial; normal-size glyph #N before cut.
+  * print: --debug frames the full page box and emits all rows (fixed --
+    height=50mm stays stable); seat #N flush in dashed corners; 50mm
+    test uses fixed height not continuous trim.
+  * media: cache calibrate_left/right/y_mm for debug frame vs paper
+    edge; defaults L=1 R=2 from #23; --debug seats #N flush on dashed
+    corners.
+  * print: --debug #N uses fixed 9pt PT Mono (monospace fallback);
+    center glyph in corner pads; cut feed MARGIN_MM 8→4; default
+    calibrate R=1mm.
+  * media: record deadzone_top_mm (~4mm head↔cutter); debug frame
+    top/bottom inset default 0 (Y inset cannot close unprintable lead).
+  * print: --debug stamps cut feed (MARGIN_MM) on the label; try smaller
+    cut feed (2mm).
+  * print: cut feed MARGIN_MM default 4→2mm (LPBCCFN #31 still cuts; n=0
+    does not).
+  * print: cut feed MARGIN_MM default 0 — LPBCCFN cuts with LF/#N + GS V
+    65 n=0 (#36).
+  * print: skip GS P/ESC a raster preamble (LPBCCFN unsupported glyphs);
+    prefer media-cache width over live GS ( E so probe does not mark the
+    label.
+  * print: cache width before live GS ( E; drop GS P/ESC a from raster
+    job head (LPBCCFN unsupported glyphs).
+  * lpbccfn: never send GS ( E paper-width query — firmware prints "This
+    command is not supported" on the label; width from --
+    width/cache/default only.
+  * docs: GS ( E is Epson TM paper-width, not LPBCCFN — do not send;
+    width from --width/cache/default.
+  * print: fold media calibrate_* into CSS margins so document ink stays
+    inside the --debug frame; continuous trim keeps original x (no re-
+    center).
+  * lpbccfn: command allowlist from Aclas PP7MX — block Epson GS ( E fn6
+    and GS ( k on the wire; LAN probe is ESC @ only.
+  * print: stop folding calibrate into CSS margins (restores list
+    indent); blank calibrate edge on the bitmap instead.
+  * print: debug #N at 6pt, pad 1px inside frame; margin
+    floor=max(css,calibrate) not blanking (stops eating heading glyphs);
+    task-list indent via labelutils CSS.
+  * print: debug #N 5pt; margin floor max(css, calibrate+0.35mm) so
+    frame dashes do not bite heading stems.
+  * print: --debug #N at 4pt, corner pads share dashed edges again; drop
+    bitmap edge-blanking (overlay composites on final page).
+  * print: drop cut-mm debug label; do not raise CSS margins to
+    calibrate (honor --margin 0).
+  * print: restore margin floor max(css, calibrate+1mm) so heading stays
+    inside the --debug frame.
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Tue, 15 Dec 2026 22:48:00 +0800
+
 aclas-tools (0.2.4) unstable; urgency=medium
 
   * print: continuous/raster GS V 65 uses MARGIN feed (64 dots), not n=0

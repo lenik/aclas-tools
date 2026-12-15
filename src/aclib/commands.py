@@ -134,7 +134,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         epilog=textwrap.dedent(
             """\
             Topics:
-              info|geom|width|height  Live GS ( E width + ~/.cache/aclas-tools
+              info|geom|width|height  Media cache / defaults (LPBCCFN: no GS ( E)
               apply   Set current media in the local cache (no printer SIZE cmd).
                       Default / --continuous → infinite-length stock so
                       fit-count=min yields one content-sized page.
@@ -162,6 +162,48 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         "--continuous",
         action="store_true",
         help="Infinite-length / unfixed stock (default when applying without --height)",
+    )
+    p.add_argument(
+        "--calibrate-left",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Debug/print frame inset from left paper edge (mm)",
+    )
+    p.add_argument(
+        "--calibrate-right",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Debug/print frame inset from right paper edge (mm)",
+    )
+    p.add_argument(
+        "--calibrate-top",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Debug frame inset from top of printable raster (mm; usually 0)",
+    )
+    p.add_argument(
+        "--calibrate-bottom",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Debug frame inset from bottom of printable raster (mm; usually 0)",
+    )
+    p.add_argument(
+        "--calibrate-y",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Legacy: set both --calibrate-top and --calibrate-bottom",
+    )
+    p.add_argument(
+        "--deadzone-top",
+        type=float,
+        default=None,
+        metavar="MM",
+        help="Measured paper-top → first printable row after cut (mm; not a frame inset)",
     )
     p.set_defaults(command="media")
 
@@ -223,7 +265,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             Default stock is continuous / unfixed-length: one content-sized
             strip, cut once at the end (--post cut). Pass --height N for
             fixed-length segments (paginate + cut after each page).
-            Width: --width (else live GS ( E, else 60 mm). Extensionless text
+            Width: --width (else media cache, else 60 mm). Extensionless text
             files print like .txt. Docs need weasyprint + python3-pymupdf.
 
             --scale none|fit|fit-width|fit-height
@@ -250,6 +292,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
                   font-weight: light|regular|bold|… or 100..900)
             -m|--margin T[,R[,B[,L]]]      CSS margin (default: labelutils 1 mm)
             --preview [-o PREFIX]  PDF preview (temp+open, or prefix_N.pdf / dir/N.pdf)
+            --debug            L-brackets + #serial at TL/BR of printable area
             --scale-up         allow contain / fit-width / fit-height to enlarge
             Tone: --brightness/--contrast/--exposure/--channel
             --image-type portrait|animal|food|landscape|product|scan|anime
@@ -271,6 +314,14 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         "--preview",
         action="store_true",
         help="PDF preview; do not send to printer (opens viewer if -o omitted)",
+    )
+    p.add_argument(
+        "--debug",
+        action="store_true",
+        help=(
+            "Raster debug: mark printable area with L-brackets and #serial "
+            "at top-left and bottom-right (small font); serial also on stderr"
+        ),
     )
     p.add_argument(
         "-o",

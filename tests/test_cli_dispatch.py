@@ -68,6 +68,7 @@ class TestCli(unittest.TestCase):
             "-m",
             "--landscape",
             "--height",
+            "--debug",
         ):
             self.assertIn(opt, text)
 
@@ -197,10 +198,14 @@ class TestPrintRaster(unittest.TestCase):
                 "aclib.models.lpbccfn.cups_mod.find_aclas_queue", return_value=None
             ), _no_env(), mock.patch(
                 "aclib.models.lpbccfn.endpoint_from_env", return_value=None
-            ):
+            ), mock.patch("aclib.models.lpbccfn.time.sleep"):
                 with redirect_stdout(out), redirect_stderr(err):
                     rc = main(argv)
         return rc, out.getvalue(), err.getvalue(), fake_dev
+
+    @staticmethod
+    def _written(dev: mock.MagicMock) -> bytes:
+        return b"".join(c[0][0] for c in dev.write.call_args_list)
 
     def test_preview_image_reports_plan_without_sending(self) -> None:
         from PIL import Image
@@ -258,10 +263,12 @@ class TestPrintRaster(unittest.TestCase):
                 ["print", "--width", "60", "-n", "2", "--dither", "threshold", str(path)]
             )
         self.assertEqual(rc, 0, msg=err)
-        payload = dev.write.call_args[0][0]
+        payload = self._written(dev)
         self.assertTrue(payload.startswith(b"\x1b\x40"))
         self.assertIn(b"\x1d\x76\x30", payload)
         self.assertEqual(payload.count(b"\x1d\x56\x41"), 2)
+        # body then cut are separate usblp writes
+        self.assertGreaterEqual(dev.write.call_count, 2)
 
     def test_unsupported_binary_file_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -275,7 +282,7 @@ class TestPrintRaster(unittest.TestCase):
     def test_text_flag_keeps_glyph_path(self) -> None:
         rc, _out, err, dev = self._print(["print", "--width", "60", "--text", "Hello"])
         self.assertEqual(rc, 0, msg=err)
-        payload = dev.write.call_args[0][0]
+        payload = self._written(dev)
         self.assertIn(b"Hello", payload)
         self.assertNotIn(b"\x1d\x76\x30", payload)
 
@@ -286,7 +293,7 @@ class TestPrintRaster(unittest.TestCase):
             self.skipTest("python-qrcode not installed")
         rc, _out, err, dev = self._print(["print", "--width", "60", "--test"])
         self.assertEqual(rc, 0, msg=err)
-        payload = dev.write.call_args[0][0]
+        payload = self._written(dev)
         self.assertIn(b"\x1d\x76\x30", payload)
         self.assertNotIn(b"\x1d\x28\x6b", payload)
 

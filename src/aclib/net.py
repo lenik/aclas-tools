@@ -3,9 +3,8 @@
 
 """TCP raw (JetDirect :9100) transport and LAN discovery for ESC/POS printers.
 
-Aclas Ethernet/Wi-Fi drivers use TCP port **9100** by default (same as
-Epson ESC/POS / JetDirect raw). Bidirectional queries (GS ( E paper width)
-work over the same socket when the firmware answers.
+Aclas Ethernet/Wi-Fi drivers use TCP port **9100** by default (raw ESC/POS).
+LAN probes send only ``ESC @`` — never Epson ``GS ( E`` paper-width.
 """
 
 from __future__ import annotations
@@ -279,25 +278,26 @@ def _port_open(host: str, port: int, *, timeout: float = 0.35) -> bool:
 
 
 def probe_escpos(host: str, port: int = DEFAULT_PORT) -> Optional[dict[str, Any]]:
-    """Open TCP, send ESC @ + GS ( E paper-width query; return info if responsive."""
+    """Open TCP and send ESC @ only — confirm a raw ESC/POS listener.
+
+    Do **not** send Epson ``GS ( E`` fn6 paper-width here: LPBCCFN prints
+    ``This command is not supported`` on the label. Width comes from cache /
+    ``--width``.
+    """
     from . import escpos
 
     try:
         with NetworkDevice(host, port, timeout=2.0) as dev:
-            raw = dev.transact(escpos.init() + escpos.query_paper_width(), wait=0.7)
+            # Drain any greeting; init is in the Aclas PP7 allowlist.
+            raw = dev.transact(escpos.init(), wait=0.35)
     except OSError:
         return None
-    width = None
-    if raw:
-        mm = escpos.parse_paper_width_reply(raw, fallback_mm=-1)
-        if mm > 0:
-            width = mm
     return {
         "host": host,
         "port": port,
         "uri": f"socket://{host}:{port}",
         "responded": True,
-        "paper_width_mm": width,
+        "paper_width_mm": None,
         "raw_hex": raw.hex() if raw else "",
     }
 

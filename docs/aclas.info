@@ -31,7 +31,7 @@ File: aclas.info,  Node: aclas-tools User Guide,  Prev: Top,  Up: Top
 ************************
 
 Lenik <aclas-tools@bodz.net>
-version 0.2.4, 2026 Table of Contents
+version 0.2.2, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Device access: #_device_access.
         • *note 2.1.  Network: #_network.
@@ -97,8 +97,8 @@ File: aclas.info,  Node: 21 Network,  Up: 2 Device access
 Aclas Ethernet/Wi-Fi drivers install a *TCP* port (default *9100*) that
 accepts the same ESC/POS byte stream as USB. Use ‘--host’ / ‘--uri’, or
 set ‘ACLAS_HOST’.  ‘aclas discover’ scans local LAN subnets for open
-:9100 and probes with ‘GS ( E’ so unrelated JetDirect devices can be
-filtered.
+:9100 and probes open :9100 (LPBCCFN does not use Epson ‘GS ( E’ width;
+that command prints “This command is not supported” on this firmware).
 
 
 File: aclas.info,  Node: 3 Paper width,  Next: 4 QR labels,  Prev: 2 Device access,  Up: aclas-tools User Guide
@@ -106,9 +106,9 @@ File: aclas.info,  Node: 3 Paper width,  Next: 4 QR labels,  Prev: 2 Device acce
 1.3 3. Paper width
 ==================
 
-Live query: *ESC @* then *GS ( E* ‘fn=6 a=3’ (‘1D 28 45 02 00 06 03’).
-Reply is typically ‘1F’ + decimal millimetres (or tenths of mm such as
-‘600’ → 60 mm).  Fallback: 60 mm.  Current media lives in
+‘--width’, else ‘~/.cache/aclas-tools’ media cache, else 60 mm.  Epson
+*GS ( E* ‘fn=6 a=3’ is documented for TM-class printers and is *not*
+sent to LPBCCFN. Current media lives in
 ‘~/.cache/aclas-tools/media-*.json’ (same idea as xprinter-tools).
 Recent printers are tracked in ‘recents.json’.  ‘aclas media apply’
 (default / ‘--continuous’) sets infinite-length stock; ‘aclas media
@@ -146,8 +146,8 @@ Plugin             Hardware
 ‘lpbccfn’          Aclas LPBCCFN / LPB3X-class USB (‘0483:5840’), 203
                    dpi, linerless + cutter
 
-   Version 0.2.4
-Last updated 2026-12-15 14:10:00 UTC
+   Version 0.2.2
+Last updated 2026-12-15 23:34:43 +0800
 
 
 
@@ -161,12 +161,12 @@ Node: 2 Device access1473
 Ref: #_device_access1634
 Node: 21 Network2146
 Ref: #_network2246
-Node: 3 Paper width2559
-Ref: #_paper_width2713
-Node: 4 QR labels3579
-Ref: #_qr_labels3722
-Node: 5 Models4271
-Ref: #_models4386
+Node: 3 Paper width2627
+Ref: #_paper_width2781
+Node: 4 QR labels3621
+Ref: #_qr_labels3764
+Node: 5 Models4313
+Ref: #_models4428
 
 End Tag Table
 

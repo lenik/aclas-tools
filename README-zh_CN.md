@@ -21,7 +21,8 @@ aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home
 ```
 
 环境变量：`ACLAS_HOST` / `ACLAS_PORT` / `ACLAS_URI`。
-纸宽优先通过 **GS ( E** 查询；读不到时默认 60 mm。
+纸宽：`--width`，否则媒体缓存，否则默认 60 mm。LPBCCFN **不**发 Epson
+**GS ( E** 探宽（固件会在纸上打印 “This command is not supported”）。
 
 ## 图片与文档
 
@@ -29,7 +30,7 @@ aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home
 （pdf/md/txt/html/docx）以 203 dpi 栅格化，按 ESC/POS **GS v 0** 发送。
 省略 `--height` 为无限长度纸：按内容高度打一条，然后自动切纸
 （`--post cut`，默认）。指定 `--height N` 则为定长段（分页并每页切）。
-宽度为 `--width`（否则实时查询 / 60 mm）。
+宽度为 `--width`（否则缓存 / 60 mm）。
 
 ```bash
 aclas print photo.jpg --image-type portrait

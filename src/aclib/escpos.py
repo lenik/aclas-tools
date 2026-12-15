@@ -3,14 +3,16 @@
 
 """ESC/POS builders for Aclas LPBCCFN / LPB3X-class label printers.
 
-Command references:
-  - Epson ESC/POS (GS ( E fn6 paper width, GS V cut, GS v 0 raster, …)
-  - Aclas PP7X / PP8X Printer Command Manuals (ESC/POS family)
-  - Aclas LPB3X product docs: enhanced ESC/POS, 203 dpi, GB18030, QRCode
+Command policy (see ``docs/vendor/lpbccfn-escpos-allowlist.md``):
 
-QR stickers are host-rasterized (python-qrcode → GS v 0). Native Epson
-``GS ( k`` helpers remain for raw/experiments; LPBCCFN firmware treats
-those as unsupported and prints an error glyph per command.
+  - Authority: Aclas PP7X/PP7MX Printer Command Manual + live LPBCCFN.
+  - Do **not** send Epson TM-only sequences (notably ``GS ( E`` fn6 paper
+    width). Do **not** send ``GS ( k`` QR — LPBCCFN prints unsupported.
+  - Production jobs: ESC @ / ESC J / ESC a / GS ! / GS P / GS v 0 / GS V /
+    LF / GB18030. QR is host-rasterized to ``GS v 0``.
+
+``query_paper_width`` / ``qr_*`` helpers exist for experiments only;
+:func:`assert_job_commands` blocks them on the wire.
 """
 
 from __future__ import annotations
@@ -21,12 +23,110 @@ from typing import TYPE_CHECKING, Any, Literal, Optional
 if TYPE_CHECKING:
     from PIL import Image
 
+# Epson TM paper-width probe — not in Aclas PP7 paper-width form; LPBCCFN
+# prints "This command is not supported" if this is sent.
+_EPSON_GS_E_PAPER_WIDTH = bytes([0x1D, 0x28, 0x45, 0x02, 0x00, 0x06, 0x03])
+# Native QR (PP7MX lists GS ( k; LPBCCFN firmware rejects it on paper).
+_GS_LPAREN_K = bytes([0x1D, 0x28, 0x6B])
+
+
+def assert_job_commands(job: bytes) -> None:
+    """Raise ``ValueError`` if *job* contains LPBCCFN-forbidden sequences."""
+    if _EPSON_GS_E_PAPER_WIDTH in job:
+        raise ValueError(
+            "refusing to send Epson GS ( E fn6 paper-width probe "
+            "(not an Aclas LPB command; prints 'This command is not supported')"
+        )
+    if _GS_LPAREN_K in job:
+        raise ValueError(
+            "refusing to send GS ( k QR commands "
+            "(LPBCCFN prints unsupported; use host-raster GS v 0)"
+        )
+
 # Physical head resolution for LPB3X / LPBCCFN class.
 HEAD_DPI = 203
 # Raster coordinates are head dots (unlike Xprinter TSPL's 300-dpi scale).
 DPI = HEAD_DPI
 DEFAULT_WIDTH_MM = 60
-MARGIN_MM = 8
+# GS V 65 feed after the raster (past the print area). LPBCCFN live: n=0
+# still cuts when the trailer is LF/#N + GS V 65 (#36); keep feed at 0.
+MARGIN_MM = 0
+
+
+def _dbg_inset_mm(mm: float) -> int:
+    """Millimetres → inset dots; 0 mm stays 0 (do not clamp up to 1)."""
+    if float(mm) <= 0:
+        return 0
+    return max(1, int((float(mm) * HEAD_DPI * 10 + 127) // 254))
+
+
+# Defaults: no edge inset until media-cache calibrate_* is set.
+# L/R: pull the dashed line onto paper when the bitmap clips past the edge;
+# also added to CSS margins so laid-out ink stays inside the debug frame.
+# Top/bottom: keep 0 — after a cut, ~deadzone_top_mm above the first row is
+# the unprintable head↔cutter gap; insetting only pushes the frame farther down.
+DEFAULT_CALIBRATE_LEFT_MM = 0.0
+DEFAULT_CALIBRATE_RIGHT_MM = 0.0
+DEFAULT_CALIBRATE_TOP_MM = 0.0
+DEFAULT_CALIBRATE_BOTTOM_MM = 0.0
+# Legacy alias: same value for top and bottom when only calibrate_y is set.
+DEFAULT_CALIBRATE_Y_MM = 0.0
+# Measured paper-top → first printable row (head↔cutter). Not a frame inset.
+DEFAULT_DEADZONE_TOP_MM = 3.0
+# Fixed debug #N face (pt → head dots); do not scale with strip height.
+DEBUG_LABEL_PT = 4.0
+
+
+def debug_frame_insets_dots(
+    *,
+    left_mm: float = DEFAULT_CALIBRATE_LEFT_MM,
+    right_mm: float = DEFAULT_CALIBRATE_RIGHT_MM,
+    top_mm: float | None = None,
+    bottom_mm: float | None = None,
+    y_mm: float | None = None,
+) -> tuple[int, int, int, int]:
+    """Return ``(left, right, top, bottom)`` inset dots for the debug frame."""
+    if y_mm is not None and top_mm is None and bottom_mm is None:
+        top_mm = bottom_mm = float(y_mm)
+    if top_mm is None:
+        top_mm = DEFAULT_CALIBRATE_TOP_MM
+    if bottom_mm is None:
+        bottom_mm = DEFAULT_CALIBRATE_BOTTOM_MM
+    return (
+        _dbg_inset_mm(left_mm),
+        _dbg_inset_mm(right_mm),
+        _dbg_inset_mm(top_mm) if float(top_mm) > 0 else 0,
+        _dbg_inset_mm(bottom_mm) if float(bottom_mm) > 0 else 0,
+    )
+
+
+def calibrate_edge_mm(
+    *,
+    left_mm: float | None = None,
+    right_mm: float | None = None,
+    top_mm: float | None = None,
+    bottom_mm: float | None = None,
+    y_mm: float | None = None,
+) -> tuple[float, float, float, float]:
+    """Resolved calibrate edge insets (mm) for the debug frame / edge blanking."""
+    if y_mm is not None and top_mm is None and bottom_mm is None:
+        top_mm = bottom_mm = float(y_mm)
+    return (
+        float(DEFAULT_CALIBRATE_LEFT_MM if left_mm is None else left_mm),
+        float(DEFAULT_CALIBRATE_RIGHT_MM if right_mm is None else right_mm),
+        float(DEFAULT_CALIBRATE_TOP_MM if top_mm is None else top_mm),
+        float(DEFAULT_CALIBRATE_BOTTOM_MM if bottom_mm is None else bottom_mm),
+    )
+
+
+(
+    DEBUG_FRAME_INSET_LEFT_DOTS,
+    DEBUG_FRAME_INSET_RIGHT_DOTS,
+    DEBUG_FRAME_INSET_TOP_DOTS,
+    DEBUG_FRAME_INSET_BOTTOM_DOTS,
+) = debug_frame_insets_dots()
+DEBUG_FRAME_INSET_Y_DOTS = max(DEBUG_FRAME_INSET_TOP_DOTS, DEBUG_FRAME_INSET_BOTTOM_DOTS)
+DEBUG_FRAME_INSET_DOTS = (DEBUG_FRAME_INSET_LEFT_DOTS + DEBUG_FRAME_INSET_RIGHT_DOTS) // 2
 # Rows per GS v 0 command; keeps each raster block inside small receive buffers.
 RASTER_BAND_ROWS = 256
 # Virtual page length used only while laying out continuous (unfixed-length)
@@ -151,13 +251,54 @@ def cut(*, mode: str = "feed", feed: int = 0) -> bytes:
     return bytes([0x1D, 0x56, 0x41, feed])
 
 
-def query_paper_width() -> bytes:
-    """GS ( E fn=6 a=3 — transmit paper width (Epson-compatible).
+def cut_after_raster(
+    *,
+    margin_mm: float = MARGIN_MM,
+    gap_dots: int | None = None,
+    text_mag: int = 0,
+) -> bytes:
+    """Trailer after GS v 0 that matches ``build_qr_label`` / working QR cuts.
 
-    Send after ESC @. Reply is typically ``\\x1f`` + decimal digits (mm),
-    or digits in tenths of mm (e.g. 600 → 60 mm).
+    ESC J gap → GS ! → ESC a 1 → ``\\n`` → GS V 65 n=MARGIN.
+    ESC a must not follow GS v 0 immediately (LPBCCFN prints “unsupported”
+    and skips the cutter); the gap feed restores a safe command context.
     """
-    return bytes([0x1D, 0x28, 0x45, 0x02, 0x00, 0x06, 0x03])
+    if gap_dots is None:
+        gap_dots = max(16, min(255, mm_to_dots(4)))
+    else:
+        gap_dots = max(0, min(255, int(gap_dots)))
+    bottom = min(255, mm_to_dots(margin_mm))
+    out = bytearray()
+    if gap_dots:
+        out += feed_dots(gap_dots)
+    out += char_size(text_mag)
+    out += align(1)
+    out += b"\n"
+    out += cut(mode="feed", feed=bottom)
+    return bytes(out)
+
+
+def split_trailing_cut(job: bytes) -> tuple[bytes, bytes]:
+    """If *job* ends with a GS V cut, return ``(body, cut_bytes)``; else ``(job, b'')``."""
+    if len(job) >= 4 and job[-4:-1] == b"\x1d\x56\x41":
+        return job[:-4], job[-4:]
+    if len(job) >= 4 and job[-4:-1] == b"\x1d\x56\x42":
+        return job[:-4], job[-4:]
+    if len(job) >= 3 and job[-3:] in (b"\x1d\x56\x00", b"\x1d\x56\x01"):
+        return job[:-3], job[-3:]
+    return job, b""
+
+
+def query_paper_width() -> bytes:
+    """Epson TM ``GS ( E`` fn6 a=3 paper-width probe — **not for LPBCCFN**.
+
+    This is an Epson customized-setting query, not the PP7MX ``GS ( E``
+    black-mark API. Sending it on LPBCCFN prints
+    ``This command is not supported``. Kept only so parsers/tests can name
+    the bytes; production code must not transmit this (see
+    :func:`assert_job_commands`).
+    """
+    return bytes(_EPSON_GS_E_PAPER_WIDTH)
 
 
 def parse_paper_width_reply(raw: bytes, *, fallback_mm: int = DEFAULT_WIDTH_MM) -> int:
@@ -416,6 +557,7 @@ def build_qr_label(
         if line:
             out += build_centered_text_line(line)
     if cut_after:
+        # Text lines already end with "\n" (BOL); same GS V 65 as cut_after_raster.
         bottom = min(255, margin_dots)
         out += cut(mode="feed", feed=bottom)
     return bytes(out)
@@ -541,6 +683,224 @@ def pack_1bit_rows_escpos(img: "Image.Image") -> tuple[bytes, int, int]:
     return bytes(data), width_bytes, h
 
 
+def allocate_debug_serial() -> int:
+    """Next print-debug serial (persistent under XDG cache)."""
+    from . import cache
+
+    path = cache.cache_dir() / "debug-serial"
+    n = 0
+    try:
+        n = int(path.read_text(encoding="utf-8").strip() or "0")
+    except (OSError, ValueError):
+        n = 0
+    n = max(0, n) + 1
+    try:
+        path.write_text(f"{n}\n", encoding="utf-8")
+    except OSError:
+        pass
+    return n
+
+
+def _pt_to_dots(pt: float, *, dpi: int = HEAD_DPI) -> int:
+    """CSS/PostScript pt → device dots at *dpi* (1 pt = 1/72 in)."""
+    return max(1, int(round(float(pt) * dpi / 72.0)))
+
+
+def _debug_label_font(size: int | None = None):
+    """Monospace TTF for ``#N`` pads: PT Mono → DejaVu/Noto/Free mono."""
+    from PIL import ImageFont
+
+    px = _pt_to_dots(DEBUG_LABEL_PT) if size is None else max(1, int(size))
+    for path in (
+        "/usr/share/fonts/cool/pt_mono/PTM55FT.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+        "/usr/share/fonts/opentype/freefont/FreeMono.otf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ):
+        try:
+            return ImageFont.truetype(path, size=px)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=px)
+    except TypeError:
+        try:
+            return ImageFont.load_default()
+        except OSError:
+            return None
+    except OSError:
+        return None
+
+
+def _draw_dashed_h(
+    draw, x0: int, x1: int, y: int, *, on: int = 4, off: int = 3
+) -> None:
+    """1px horizontal dash along y from x0..x1 inclusive."""
+    if x1 < x0:
+        return
+    x = x0
+    while x <= x1:
+        xe = min(x1, x + on - 1)
+        draw.point([(p, y) for p in range(x, xe + 1)], fill=0)
+        x += on + off
+
+
+def _draw_dashed_v(
+    draw, x: int, y0: int, y1: int, *, on: int = 4, off: int = 3
+) -> None:
+    """1px vertical dash along x from y0..y1 inclusive."""
+    if y1 < y0:
+        return
+    y = y0
+    while y <= y1:
+        ye = min(y1, y + on - 1)
+        draw.point([(x, p) for p in range(y, ye + 1)], fill=0)
+        y += on + off
+
+
+def overlay_debug_marks(
+    img: "Image.Image",
+    serial: int,
+    *,
+    box: tuple[int, int, int, int] | None = None,
+    inset_dots: int | None = None,
+    calibrate_left_mm: float | None = None,
+    calibrate_right_mm: float | None = None,
+    calibrate_top_mm: float | None = None,
+    calibrate_bottom_mm: float | None = None,
+    calibrate_y_mm: float | None = None,
+) -> "Image.Image":
+    """Composite debug marks onto the finished page bitmap (any content).
+
+    Drawn **on top of** the already-rasterized page (text, images, or mixed)
+    before ``GS v 0`` — not by erasing content, and not as a second ESC/POS
+    layer after the raster (LPB has no reliable post-raster overlay).
+
+    *box* is ``(x0, y0, x1, y1)`` half-open. Insets come from media-cache
+    ``calibrate_*_mm``. ``#N`` pads share the dashed edges (TL / BR).
+    """
+    from PIL import ImageDraw
+
+    if img.mode != "1":
+        img = img.convert("1")
+    iw, ih = img.size
+    if box is None:
+        x0, y0, x1, y1 = 0, 0, iw, ih
+    else:
+        x0, y0, x1, y1 = (int(v) for v in box)
+        x0 = max(0, min(iw, x0))
+        x1 = max(x0, min(iw, x1))
+        y0 = max(0, min(ih, y0))
+        y1 = max(y0, min(ih, y1))
+    bw, bh = x1 - x0, y1 - y0
+    if inset_dots is not None:
+        inl = inr = intop = inbot = max(0, int(inset_dots))
+    else:
+        if (
+            calibrate_y_mm is not None
+            and calibrate_top_mm is None
+            and calibrate_bottom_mm is None
+        ):
+            top_mm = bot_mm = float(calibrate_y_mm)
+        else:
+            top_mm = (
+                DEFAULT_CALIBRATE_TOP_MM
+                if calibrate_top_mm is None
+                else float(calibrate_top_mm)
+            )
+            bot_mm = (
+                DEFAULT_CALIBRATE_BOTTOM_MM
+                if calibrate_bottom_mm is None
+                else float(calibrate_bottom_mm)
+            )
+        inl, inr, intop, inbot = debug_frame_insets_dots(
+            left_mm=(
+                DEFAULT_CALIBRATE_LEFT_MM
+                if calibrate_left_mm is None
+                else float(calibrate_left_mm)
+            ),
+            right_mm=(
+                DEFAULT_CALIBRATE_RIGHT_MM
+                if calibrate_right_mm is None
+                else float(calibrate_right_mm)
+            ),
+            top_mm=top_mm,
+            bottom_mm=bot_mm,
+        )
+    inl = min(inl, max(0, (bw - 4) // 2))
+    inr = min(inr, max(0, (bw - 4) // 2))
+    intop = min(intop, max(0, (bh - 4) // 2))
+    inbot = min(inbot, max(0, (bh - 4) // 2))
+    if inl + inr > max(0, bw - 4):
+        scale = (bw - 4) / max(1, inl + inr)
+        inl = int(inl * scale)
+        inr = max(0, (bw - 4) - inl)
+    if intop + inbot > max(0, bh - 4):
+        scale = (bh - 4) / max(1, intop + inbot)
+        intop = int(intop * scale)
+        inbot = max(0, (bh - 4) - intop)
+    fx0, fy0 = x0 + inl, y0 + intop
+    fx1, fy1 = x1 - 1 - inr, y1 - 1 - inbot
+    if fx1 - fx0 < 2 or fy1 - fy0 < 2:
+        return img
+    draw = ImageDraw.Draw(img)
+    label = f"#{int(serial)}"
+    font = _debug_label_font()
+    pad = 2
+    font_px = _pt_to_dots(DEBUG_LABEL_PT)
+    if font is not None:
+        try:
+            bb = draw.textbbox((0, 0), label, font=font)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        except Exception:
+            tw, th = font_px * len(label) // 2, font_px
+    else:
+        tw, th = 6 * len(label), 9
+
+    def _paint_pad(x0: int, y0: int, x1: int, y1: int) -> None:
+        # Corner pad shares the dashed frame edge; glyph centered in pad.
+        draw.rectangle([x0, y0, x1, y1], fill=255, outline=0, width=1)
+        cx = (x0 + x1) / 2.0
+        cy = (y0 + y1) / 2.0
+        if font is not None:
+            try:
+                draw.text((cx, cy), label, fill=0, font=font, anchor="mm")
+                return
+            except (TypeError, ValueError):
+                pass
+            try:
+                bb = draw.textbbox((0, 0), label, font=font)
+                draw.text(
+                    (cx - (bb[2] + bb[0]) / 2.0, cy - (bb[3] + bb[1]) / 2.0),
+                    label,
+                    fill=0,
+                    font=font,
+                )
+                return
+            except Exception:
+                pass
+        draw.text((x0 + pad, y0 + pad), label, fill=0, font=font)
+
+    def _paint_tl() -> None:
+        # Outer edges == dashed frame TL (shared stroke after dashes redraw).
+        _paint_pad(fx0, fy0, fx0 + tw + 2 * pad, fy0 + th + 2 * pad)
+
+    def _paint_br() -> None:
+        _paint_pad(fx1 - tw - 2 * pad, fy1 - th - 2 * pad, fx1, fy1)
+
+    _paint_tl()
+    _paint_br()
+    _draw_dashed_h(draw, fx0, fx1, fy0)
+    _draw_dashed_h(draw, fx0, fx1, fy1)
+    _draw_dashed_v(draw, fx0, fy0, fy1)
+    _draw_dashed_v(draw, fx1, fy0, fy1)
+    for cx, cy in ((fx0, fy0), (fx1, fy0), (fx0, fy1), (fx1, fy1)):
+        draw.point([(cx, cy)], fill=0)
+    return img
+
+
 def raster_gs_v0(mono_img: "Image.Image", *, m: int = 0) -> bytes:
     """GS v 0 m xL xH yL yH d1…dk — one raster block, full image width.
 
@@ -573,8 +933,13 @@ def build_raster_job(
     *,
     post: PostAction = "cut",
     band_rows: int = RASTER_BAND_ROWS,
+    debug: bool = False,
 ) -> bytes:
-    """One linerless page/strip per copy: ESC @ → GS P → ESC a 0 → raster → cut.
+    """One linerless page/strip per copy: ESC @ → raster → cut.
+
+    LPBCCFN prints on-paper “unsupported command” glyphs for ``GS P`` and
+    ``ESC a`` in this preamble; motion/align stay at firmware defaults.
+    Horizontal placement is done in the bitmap, not via ``ESC a``.
 
     Fixed-length (``geo.continuous`` false): *mono* is pasted at
     ``(plan.placed_x_dots, plan.placed_y_dots)`` onto a white canvas the size
@@ -604,6 +969,21 @@ def build_raster_job(
         # Layout used a tall virtual page; fit-width tiles are often that full
         # height with content at the top. Crop empty bands so the strip is
         # content-sized (no mid-pagination and no metres of blank feed).
+        # Page-sized docs: keep the ink's original x after trim (do not
+        # re-center — that would ignore asymmetric L/R margins + calibrate).
+        page_sized = mono.size[0] >= page_w - 1
+        left_keep = 0
+        if page_sized:
+            try:
+                ink = Image.eval(
+                    mono if mono.mode == "1" else mono.convert("1"),
+                    lambda p: 0 if p else 255,
+                )
+                bbox = ink.getbbox()
+                if bbox:
+                    left_keep = int(bbox[0])
+            except Exception:
+                left_keep = 0
         try:
             from labelutils import trim_whitespace
 
@@ -613,10 +993,12 @@ def build_raster_job(
         margins = getattr(plan, "margins", None)
         mt = mm_to_dots(float(getattr(margins, "top", 0) or 0), dpi=DPI)
         mb = mm_to_dots(float(getattr(margins, "bottom", 0) or 0), dpi=DPI)
-        # Horizontal placement from the plan; vertical starts at top margin.
-        x = max(0, min(page_w - 1, x))
-        if mono.size[0] < page_w:
-            x = max(0, (page_w - mono.size[0]) // 2)
+        if page_sized:
+            x = max(0, min(page_w - mono.size[0], left_keep))
+        else:
+            x = max(0, min(page_w - 1, x))
+            if mono.size[0] < page_w and x == 0:
+                x = max(0, (page_w - mono.size[0]) // 2)
         page_h = mt + mono.size[1] + mb
         if page_h <= 0:
             raise ValueError("continuous strip height must be > 0")
@@ -641,6 +1023,80 @@ def build_raster_job(
         y0 = max(0, min(page_h, y))
         y1 = max(y0, min(page_h, y + mono.size[1]))
 
+    cal_l = getattr(plan, "calibrate_left_mm", None)
+    cal_r = getattr(plan, "calibrate_right_mm", None)
+    cal_t = getattr(plan, "calibrate_top_mm", None)
+    cal_b = getattr(plan, "calibrate_bottom_mm", None)
+    cal_y = getattr(plan, "calibrate_y_mm", None)
+    dead_top = getattr(plan, "deadzone_top_mm", None)
+    if all(v is None for v in (cal_l, cal_r, cal_t, cal_b, cal_y, dead_top)):
+        try:
+            from .escpos_backend import BACKEND
+
+            cal_l = getattr(BACKEND, "calibrate_left_mm", None)
+            cal_r = getattr(BACKEND, "calibrate_right_mm", None)
+            cal_t = getattr(BACKEND, "calibrate_top_mm", None)
+            cal_b = getattr(BACKEND, "calibrate_bottom_mm", None)
+            cal_y = getattr(BACKEND, "calibrate_y_mm", None)
+            dead_top = getattr(BACKEND, "deadzone_top_mm", None)
+        except Exception:
+            pass
+    debug_serial: int | None = None
+    if debug:
+        debug_serial = allocate_debug_serial()
+        # Frame the full page/strip box (fixed --height stays stable; continuous
+        # uses the content-sized canvas). Emit every row when debug so the
+        # dashed top/bottom are not skipped as ESC J blank feed.
+        overlay_debug_marks(
+            canvas,
+            debug_serial,
+            box=(0, 0, page_w, page_h),
+            calibrate_left_mm=cal_l,
+            calibrate_right_mm=cal_r,
+            calibrate_top_mm=cal_t,
+            calibrate_bottom_mm=cal_b,
+            calibrate_y_mm=cal_y,
+        )
+        y0, y1 = 0, page_h
+        try:
+            plan.debug_serial = debug_serial
+            plan.preview_mono = canvas
+        except Exception:
+            pass
+        try:
+            import sys
+
+            if cal_y is not None and cal_t is None and cal_b is None:
+                top_mm = bot_mm = float(cal_y)
+            else:
+                top_mm = (
+                    DEFAULT_CALIBRATE_TOP_MM if cal_t is None else float(cal_t)
+                )
+                bot_mm = (
+                    DEFAULT_CALIBRATE_BOTTOM_MM if cal_b is None else float(cal_b)
+                )
+            inl, inr, intop, inbot = debug_frame_insets_dots(
+                left_mm=DEFAULT_CALIBRATE_LEFT_MM if cal_l is None else float(cal_l),
+                right_mm=(
+                    DEFAULT_CALIBRATE_RIGHT_MM if cal_r is None else float(cal_r)
+                ),
+                top_mm=top_mm,
+                bottom_mm=bot_mm,
+            )
+            dz = (
+                DEFAULT_DEADZONE_TOP_MM if dead_top is None else float(dead_top)
+            )
+            print(
+                f"debug: print serial #{debug_serial} "
+                f"frame={page_w}x{page_h}px "
+                f"({dots_to_mm(page_w):.1f}x{dots_to_mm(page_h):.1f}mm) "
+                f"cal L={inl}px R={inr}px T={intop}px B={inbot}px "
+                f"deadzone_top={dz}mm",
+                file=sys.stderr,
+            )
+        except Exception:
+            pass
+
     band = max(1, int(band_rows))
 
     page = bytearray()
@@ -648,16 +1104,19 @@ def build_raster_job(
     for top in range(y0, y1, band):
         bottom = min(y1, top + band)
         page += raster_gs_v0(canvas.crop((0, top, page_w, bottom)))
-    page += feed_dots_long(page_h - y1)
     if post in ("cut", "keep"):
-        # LPBCCFN linerless cutter ignores GS V 65 with n=0 (same as glyph
-        # labels / `aclas cutter feed --feed 64`). Continuous strips often
-        # have no leftover page feed, so a zero cut-feed left the roll uncut.
+        # Proven MD cut: LF + GS V 65 n=MARGIN (no ESC a glued on GS v 0).
+        # With --debug, a normal-size ``#N`` glyph line before cut (like QR).
+        if debug_serial is not None:
+            page += char_size(0)
+            page += encode_text(f"#{debug_serial}") + b"\n"
+        else:
+            page += b"\n"
         page += cut(mode="feed", feed=mm_to_dots(MARGIN_MM))
+    else:
+        page += feed_dots_long(page_h - y1)
 
     out = bytearray()
     out += init()
-    out += set_motion_units()
-    out += align(0)
     out += bytes(page) * copies
     return bytes(out)

@@ -23,8 +23,8 @@ CUPS raw queue, using enhanced ESC/POS.
 Commands are global; model plugins (SPI) implement behaviour.
 If *--model* is omitted, the tool auto-detects from USB (vid `0483` / pid `5840`).
 
-Paper width is read live with *GS ( E* function 6 (`a=3`) when bidirectional
-I/O is allowed; otherwise the default is *60 mm*.
+Paper width is *--width*, else the media cache, else *60 mm*. Epson *GS ( E*
+fn6 is not sent to LPBCCFN (firmware prints “This command is not supported”).
 
 == Global options
 
@@ -110,8 +110,8 @@ PDF, Markdown, text, HTML, DOCX/ODT via LibreOffice) at 203 dpi into ESC/POS
 PyMuPDF (PDF → raster). Files without a known extension print as plain text
 when they decode as UTF-8 or GB18030.
 
-Raster jobs use *--width* × media height. Width: *--width*, else live
-*GS ( E*, else cache / 60 mm. Height: *--height* for fixed segments; omit it
+Raster jobs use *--width* × media height. Width: *--width*, else cache /
+60 mm (*GS ( E* not used on LPBCCFN). Height: *--height* for fixed segments; omit it
 for continuous / infinite-length media from cache (or the linerless default),
 where *--fit-count min* produces one content-sized strip cut at the end
 unless *--post none*.

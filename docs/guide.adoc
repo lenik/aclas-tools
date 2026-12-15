@@ -43,13 +43,14 @@ can open `0483:5840` bidirectionally for paper-width queries.
 Aclas Ethernet/Wi-Fi drivers install a **TCP** port (default **9100**) that
 accepts the same ESC/POS byte stream as USB. Use `--host` / `--uri`, or set
 `ACLAS_HOST`. `aclas discover` scans local LAN subnets for open :9100 and
-probes with `GS ( E` so unrelated JetDirect devices can be filtered.
+probes open :9100 (LPBCCFN does not use Epson `GS ( E` width; that command
+prints “This command is not supported” on this firmware).
 
 == Paper width
 
-Live query: *ESC @* then *GS ( E* `fn=6 a=3`
-(`1D 28 45 02 00 06 03`). Reply is typically `1F` + decimal millimetres
-(or tenths of mm such as `600` → 60 mm). Fallback: 60 mm.
+`--width`, else `~/.cache/aclas-tools` media cache, else 60 mm.
+Epson *GS ( E* `fn=6 a=3` is documented for TM-class printers and is
+**not** sent to LPBCCFN.
 
 Current media lives in `~/.cache/aclas-tools/media-*.json` (same idea as
 xprinter-tools). Recent printers are tracked in `recents.json`.

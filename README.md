@@ -22,7 +22,7 @@ aclas list --net --probe
 aclas --host 192.168.16.50 status
 aclas --host 192.168.16.50 print --test --large
 aclas --uri socket://192.168.16.50:9100 media width
-aclas media width            # live GS ( E paper width (else 60 mm)
+aclas media width            # cached / default width (LPBCCFN: no live GS ( E)
 aclas print --test --large
 aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home
 aclas print --qr 'https://example.com' --via cups
@@ -66,8 +66,8 @@ as an extra fallback for all three, plus `--font-size/--line-height`,
 | USB `0483:5840` | Aclas-Printer / LPBCCFN (usblp), 203 dpi, GB18030, QR + cutter |
 | Ethernet / Wi-Fi | Raw TCP **port 9100** (JetDirect / Aclas driver default) |
 
-Paper width is queried with Epson-compatible **GS ( E** fn6 `a=3` when
-bidirectional I/O is allowed (usblp or TCP); otherwise default **60 mm**.
+Paper width: `--width`, else media cache, else **60 mm**. Epson **GS ( E**
+fn6 is *not* used on LPBCCFN (firmware prints “This command is not supported”).
 
 ## Build
 
