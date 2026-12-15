@@ -162,7 +162,9 @@ class DocPrintTests(unittest.TestCase):
         self.assertEqual(len(jobs), 1)
         job, plan = jobs[0]
         self.assertIn(GS_V0, job)
-        self.assertTrue(job.endswith(b"\x1d\x56\x41\x00"))
+        # GS V 65 needs non-zero feed (MARGIN_MM) for linerless cutters.
+        cut_feed = escpos.mm_to_dots(escpos.MARGIN_MM) & 0xFF
+        self.assertTrue(job.endswith(bytes([0x1D, 0x56, 0x41, cut_feed])))
         self.assertEqual(plan.page_count, 1)
 
     @_needs_doc_render

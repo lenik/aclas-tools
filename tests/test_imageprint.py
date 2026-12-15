@@ -57,16 +57,23 @@ class ImagePrintTests(unittest.TestCase):
 
     def test_fit_fill_stretches_to_page(self) -> None:
         geo = escpos.PaperGeometry(width_mm=60, height_mm=40)
+        # Default MarginsMm is 1 mm; fill targets the printable box.
+        m = imageprint.MarginsMm()
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "sq.png"
             Image.new("RGB", (20, 20), (0, 0, 0)).save(path)
             mono, plan = imageprint.prepare_image(
                 path, geo, scale="fit", fit="fill", dither="threshold"
             )
-        self.assertEqual(plan.placed_w_dots, escpos.mm_to_dots(60))
-        self.assertEqual(plan.placed_h_dots, escpos.mm_to_dots(40))
+        print_w = escpos.mm_to_dots(60 - m.left - m.right)
+        print_h = escpos.mm_to_dots(40 - m.top - m.bottom)
+        self.assertEqual(plan.placed_w_dots, print_w)
+        self.assertEqual(plan.placed_h_dots, print_h)
         self.assertEqual(mono.size, (plan.placed_w_dots, plan.placed_h_dots))
-        self.assertEqual((plan.placed_x_dots, plan.placed_y_dots), (0, 0))
+        self.assertEqual(
+            (plan.placed_x_dots, plan.placed_y_dots),
+            (escpos.mm_to_dots(m.left), escpos.mm_to_dots(m.top)),
+        )
 
     def test_fit_contain_centers_raster(self) -> None:
         geo = escpos.PaperGeometry(width_mm=60, height_mm=40)

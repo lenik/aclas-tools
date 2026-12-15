@@ -31,7 +31,7 @@ File: aclas.info,  Node: aclas-tools User Guide,  Prev: Top,  Up: Top
 ************************
 
 Lenik <aclas-tools@bodz.net>
-version 0.2.2, 2026 Table of Contents
+version 0.2.4, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Device access: #_device_access.
         • *note 2.1.  Network: #_network.
@@ -146,8 +146,8 @@ Plugin             Hardware
 ‘lpbccfn’          Aclas LPBCCFN / LPB3X-class USB (‘0483:5840’), 203
                    dpi, linerless + cutter
 
-   Version 0.2.2
-Last updated 2026-12-15 12:28:06 +0800
+   Version 0.2.4
+Last updated 2026-12-15 14:10:00 UTC
 
 
 
