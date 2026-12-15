@@ -245,7 +245,9 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --font-sans / --font-serif / --font-mono
                  typeface stacks for sans / serif / code (i18n CJK by default)
             --font-family  extra fallback appended to sans/serif/mono
-            --font-size / --line-height   (font-size: CSS length, default unit pt)
+            --font-size / --font-weight / --line-height
+                 (font-size: CSS length, default unit pt;
+                  font-weight: light|regular|bold|… or 100..900)
             --margin T[,R[,B[,L]]]         CSS margin shorthand (default unit mm)
             --preview [-o PREFIX]  PDF preview (temp+open, or prefix_N.pdf / dir/N.pdf)
             --scale-up         allow contain / fit-width / fit-height to enlarge
@@ -428,6 +430,16 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         metavar="SIZE",
         dest="font_size",
         help="Body font-size for md/txt (CSS length; default unit pt, default 11)",
+    )
+    p.add_argument(
+        "--font-weight",
+        default=None,
+        metavar="WEIGHT",
+        dest="font_weight",
+        help=(
+            "Body font-weight: light|regular|medium|bold|… or 100..900 "
+            "(CSS; WeasyPrint/fontconfig pick the face)"
+        ),
     )
     p.add_argument(
         "--line-height",

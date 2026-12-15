@@ -470,12 +470,19 @@ class LpbccfnPlugin(ModelPlugin):
         line_height = getattr(args, "line_height", None)
         # Empty stacks ⇒ DocFonts.clamp() fills DEFAULT_FONT_*; pass "" rather
         # than the name tuples (clamp also accepts tuples for older callers).
+        try:
+            font_weight = labelutils.parse_font_weight(
+                getattr(args, "font_weight", None)
+            )
+        except ValueError as e:
+            raise ValueError(f"--font-weight: {e}") from e
         fonts = labelutils.DocFonts(
             family=getattr(args, "font_family", None) or "",
             sans=getattr(args, "font_sans", None) or "",
             serif=getattr(args, "font_serif", None) or "",
             mono=getattr(args, "font_mono", None) or "",
             body=getattr(args, "font_body", None) or "sans",
+            weight=font_weight,
             size_pt=font_size_pt,
             line_height=float(line_height) if line_height is not None else 1.35,
         ).clamp()

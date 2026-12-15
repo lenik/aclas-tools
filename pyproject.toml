@@ -17,7 +17,7 @@ classifiers = [
     "Topic :: Printing",
 ]
 dependencies = [
-    "labelutils>=0.1.5",
+    "labelutils>=0.1.7",
     "Pillow",
     "qrcode",
 ]

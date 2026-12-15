@@ -61,6 +61,8 @@ class TestCli(unittest.TestCase):
             "--font-sans",
             "--font-serif",
             "--font-mono",
+            "--font-size",
+            "--font-weight",
             "--landscape",
             "--height",
         ):

@@ -183,6 +183,10 @@ unless *--post none*.
 *--font-size* _SIZE_::
   Body size (CSS length; default unit *pt*, default *11*).
 
+*--font-weight* _WEIGHT_::
+  Body weight: *light* / *regular* / *medium* / *bold* / … or *100*..*900*
+  (CSS; WeasyPrint + fontconfig select the face).
+
 *--line-height* _N_::
   CSS line-height (default *1.35*).
 
