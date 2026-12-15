@@ -18,5 +18,10 @@ Reply (Header … NUL):
 | Customized value (ASCII digits) | `30`–`39` |
 | NUL | `00` |
 
-Aclas LPBCCFN answers this query over usblp; `aclib.escpos.parse_paper_width_reply`
-accepts a leading `1F` and decimal millimetres (or tenths such as `600` → 60 mm).
+**LPBCCFN does not implement this.** Sending the query prints the on-paper
+English error ``This command is not supported`` (live probe Dec 2026) and
+yields no usable reply. `aclas-tools` therefore never emits ``GS ( E`` on
+this model; width comes from ``--width`` / media cache / default 60 mm.
+
+`aclib.escpos.parse_paper_width_reply` remains for Epson-class devices that
+do reply (`1F` + decimal mm, or tenths such as `600` → 60 mm).

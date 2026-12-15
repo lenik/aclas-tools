@@ -3,15 +3,21 @@
 Local copies / bookmarks used while implementing `aclas-tools` ESC/POS support
 for Aclas LPBCCFN / LPB3X-class linerless label printers.
 
+**Command policy:** only Aclas-family ESC/POS (PP7X/PP7MX manual + live LPBCCFN).
+See `lpbccfn-escpos-allowlist.md`. Do not paste Epson TM-only sequences into the
+print path.
+
 ## Official / family manuals
 
 | Reference | Notes |
 |-----------|--------|
-| Aclas PP7X Printer Command Manual | ESC/POS command set (Pinnacle / Aclas receipt family); barcode `GS k`, cut `GS V`, Chinese `FS`, … |
-| Aclas PP8X Printer Command Manual | Same family as PP7X |
-| Epson ESC/POS *GS ( k* | QR Code: model / module size / ECC / store / print |
-| Epson ESC/POS *GS ( E* fn6 `a=3` | Transmit paper width (used live on LPBCCFN) |
+| `Aclas_PP7MX_Command_Manual.pdf` | PP7MX command list (allowlist source) |
+| Aclas PP7X / PP8X Command Manual | Same ESC/POS family (barcode `GS k`, cut `GS V`, `GS v 0`, …) |
+| `lpbccfn-escpos-allowlist.md` | What we may / must not send on LPBCCFN |
 | Aclas LPB3X product page | Enhanced ESC/POS, 203 dpi, GB18030/Big5, QRCode, 40–80 mm stock |
+
+Epson TM *GS ( E* fn6 paper-width and live *GS ( k* QR are **forbidden** on
+LPBCCFN (unsupported on paper). QR is host-rasterized to `GS v 0`.
 
 Place downloaded PDFs in this directory when available (they are excluded from
 source archives via `.tarignore`).
@@ -30,8 +36,7 @@ From Aclas PP7MX driver install notes (`aclas-pp7mx-printer-driver-install.pdf`)
 - https://www.aclas.tw/products/lpb3x-linerless-label-printer/ — LPB3X specs
 - https://aclas.com.tw/products/lpb3x — LPB3X (TW)
 - https://www.aclas.com/dayinji/biaoqiayingji/LPB3X.html — LPB3X (CN)
-- https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_ce_fn06.html — GS ( E fn6
-- https://download4.epson.biz/sec_pubs/pos/reference_en/escpos/gs_lparen_ck.html — GS ( k QR
+- https://daisy.bg/filemanager/files/downloads/PP7/94Printer%20Command%20Manual%20PP7.pdf — PP7MX command manual
 - Historical mirrors (may 404): `Aclas_PP7_Command_Manual.pdf`, `Aclas_PP8_Command_Manual.pdf`
 
 ## USB identity (observed)
