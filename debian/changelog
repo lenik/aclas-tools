@@ -1,3 +1,17 @@
+aclas-tools (0.2.4) unstable; urgency=medium
+
+  * print: continuous/raster GS V 65 uses MARGIN feed (64 dots), not n=0
+    — linerless cutter was ignoring zero-feed cuts so infinite-length
+    jobs left the roll uncut.
+  * print: -m/--margin overrides labelutils MarginsMm default (1 mm);
+    body face short option is -M/--monospace (was -m).
+  * Depends python3-labelutils (>= 0.1.8) so continuous MD fit-width no
+    longer pads to a 5000 mm virtual tile (was multi-second trim).
+  * docs: README/man describe continuous default + auto-cut (drop stale
+    square-page default).
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Tue, 15 Dec 2026 22:10:00 +0800
+
 aclas-tools (0.2.3) unstable; urgency=medium
 
   * print: --font-weight WEIGHT (DocFonts.weight via

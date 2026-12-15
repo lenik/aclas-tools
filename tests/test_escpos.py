@@ -133,6 +133,12 @@ class TestRaster(unittest.TestCase):
         self.assertLess(info["rows"], 80)
         self.assertEqual(info["feed"] + info["rows"], mt + info["rows"] + mb)
         self.assertEqual(info["cuts"], 1)
+        # GS V 65 n with n=MARGIN (not 0) — firmware needs non-zero feed to cut.
+        cut_feed = escpos.mm_to_dots(escpos.MARGIN_MM)
+        self.assertTrue(
+            job.endswith(bytes([0x1D, 0x56, 0x41, cut_feed & 0xFF])),
+            f"expected GS V 65 {cut_feed}, tail={job[-4:].hex()}",
+        )
         self.assertLess(plan.label_h_mm, 20.0)
 
     def test_continuous_trims_virtual_page_whitespace(self) -> None:

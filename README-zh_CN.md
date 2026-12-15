@@ -26,9 +26,10 @@ aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home
 ## 图片与文档
 
 `aclas print 文件...` 将图片（png/jpg/gif/bmp/tiff/webp）和文档
-（pdf/md/txt/html/docx）以 203 dpi 栅格化，按 ESC/POS **GS v 0** 发送，
-每页切一刀。页面尺寸为 `--width`（默认实时查询，否则 60 mm）×
-`--height`（默认等于宽度，即正方形页面）。
+（pdf/md/txt/html/docx）以 203 dpi 栅格化，按 ESC/POS **GS v 0** 发送。
+省略 `--height` 为无限长度纸：按内容高度打一条，然后自动切纸
+（`--post cut`，默认）。指定 `--height N` 则为定长段（分页并每页切）。
+宽度为 `--width`（否则实时查询 / 60 mm）。
 
 ```bash
 aclas print photo.jpg --image-type portrait
@@ -40,9 +41,9 @@ aclas print --preview -o /tmp/out todo.md          # 写出 /tmp/out_1.pdf …
 
 常用选项：`--fit-count min|normal|N` 与 `--min-fill`（默认 0.62）、
 `--min-font-size`（默认 6 pt）、`-l`/`-p` 方向（默认自动）、
-`--sans`（默认）/`-T|--serif`/`-m|--monospace` 选择正文字体栈、
+`--sans`（默认）/`-T|--serif`/`-M|--monospace` 选择正文字体栈、
 `--font-sans/--font-serif/--font-mono`（中日韩默认栈）与 `--font-family`（追加到三者的回退）、
 `--font-size/--line-height`、
-`--scale`、`--fit`、`--dither`、`--image-type`、`--margin`、`-n/--copies`、
-`--post cut|none`。打印文档需要 `weasyprint` 与 `python3-pymupdf`；
+`--scale`、`--fit`、`--dither`、`--image-type`、`-m|--margin`（labelutils 默认 1 mm）、
+`-n/--copies`、`--post cut|none`。打印文档需要 `weasyprint` 与 `python3-pymupdf`；
 `--text` 仍使用打印机内置字库。

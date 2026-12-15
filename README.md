@@ -36,8 +36,10 @@ Env overrides: `ACLAS_HOST`, `ACLAS_PORT` (default 9100), `ACLAS_URI`.
 
 `aclas print FILE...` rasterizes images (png/jpg/gif/bmp/tiff/webp) and
 documents (pdf/md/txt/html/docx) at 203 dpi and sends them as ESC/POS
-**GS v 0** pages, one cut per page. Page size is `--width` (else live, else
-60 mm) × `--height` (default: same as width, a square page).
+**GS v 0** pages. Omit `--height` for continuous / infinite-length stock:
+one content-sized strip, then auto-cut (`--post cut`, default). Pass
+`--height N` for fixed-length segments (paginate + cut after each page).
+Width is `--width` (else live, else 60 mm).
 
 ```bash
 aclas print photo.jpg --image-type portrait
@@ -50,10 +52,10 @@ aclas print --preview -o /tmp/out todo.md          # write /tmp/out_1.pdf …
 
 Key options: `--fit-count min|normal|N` with `--min-fill` (default 0.62),
 `--min-font-size` (default 6 pt), `-l`/`-p` orientation (auto by default),
-`--sans` (default) / `-T|--serif` / `-m|--monospace` for the document body
+`--sans` (default) / `-T|--serif` / `-M|--monospace` for the document body
 face, `--font-sans/--font-serif/--font-mono` (CJK stacks) with `--font-family`
 as an extra fallback for all three, plus `--font-size/--line-height`,
-`--scale`, `--fit`, `--dither`, `--image-type`, `--margin`,
+`--scale`, `--fit`, `--dither`, `--image-type`, `-m|--margin` (labelutils default 1 mm),
 `-n/--copies`, `--post cut|none`. Documents need `weasyprint` and
 `python3-pymupdf`; `--text` still uses the printer's built-in glyphs.
 

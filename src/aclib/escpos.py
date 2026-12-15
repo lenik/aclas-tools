@@ -650,7 +650,10 @@ def build_raster_job(
         page += raster_gs_v0(canvas.crop((0, top, page_w, bottom)))
     page += feed_dots_long(page_h - y1)
     if post in ("cut", "keep"):
-        page += cut(mode="feed", feed=0)
+        # LPBCCFN linerless cutter ignores GS V 65 with n=0 (same as glyph
+        # labels / `aclas cutter feed --feed 64`). Continuous strips often
+        # have no leftover page feed, so a zero cut-feed left the roll uncut.
+        page += cut(mode="feed", feed=mm_to_dots(MARGIN_MM))
 
     out = bytearray()
     out += init()

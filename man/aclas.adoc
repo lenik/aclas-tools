@@ -130,7 +130,9 @@ unless *--post none*.
   ``DIR/N.pdf`` when _PREFIX_ is a directory.
 
 *--width* _MM_, *--height* _MM_::
-  Page geometry for image/document pages (height default = width).
+  Page geometry. Width defaults from the printer / cache / 60 mm. Omit
+  *--height* for continuous stock (content-sized strip, cut at the end);
+  pass *--height N* for fixed segments.
 
 *-n, --copies* _N_::
   Copies of each page or label.
@@ -168,10 +170,8 @@ unless *--post none*.
   Document body uses the serif stack (bundled 霞鹜文楷 / LXGW WenKai, then
   Noto Serif CJK…).
 
-*-m*, *--monospace*::
+*-M*, *--monospace*::
   Document body uses the monospace stack.
-  (Global *-m*/*--model* still selects the printer plugin when placed before
-  the subcommand.)
 
 *--font-sans* / *--font-serif* / *--font-mono* _CSS_::
   Sans / serif / code stacks. Defaults: Noto/DejaVu… + Noto Sans CJK;
@@ -190,8 +190,10 @@ unless *--post none*.
 *--line-height* _N_::
   CSS line-height (default *1.35*).
 
-*--margin* _T[,R[,B[,L]]]_::
-  CSS margin shorthand (default unit *mm*; also cm/in/pt/px/em/%).
+*-m*, *--margin* _T[,R[,B[,L]]]_::
+  CSS margin shorthand (omit for labelutils default *1* mm; also cm/in/pt/px/em/%).
+  (Global *-m*/*--model* still selects the printer plugin when placed before
+  the subcommand.)
 
 *--image-type* _portrait|animal|food|landscape|product|scan|anime_::
   Dither and tone preset. Explicit *--dither*, *--threshold*, *--brightness*,
@@ -207,7 +209,7 @@ Examples:
   aclas print notes.md --scale fit
   aclas print notes.md --scale fit --height 100 --font-size 10
   aclas print -T notes.md --preview
-  aclas print -m notes.md --scale fit
+  aclas print -M notes.md --scale fit
   aclas print report.pdf --scale fit --fit-count normal
   aclas print --preview todo.md
 

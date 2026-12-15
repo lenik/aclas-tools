@@ -240,7 +240,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --min-fill R       min cross-axis fill for fit-count=min (default 0.62)
             --min-font-size PT floor for scale-down (default 6); body CSS size
                                after scale must stay ≥ this
-            --sans (default) / -T|--serif / -m|--monospace
+            --sans (default) / -T|--serif / -M|--monospace
                  which stack feeds the document body
             --font-sans / --font-serif / --font-mono
                  typeface stacks for sans / serif / code (i18n CJK by default)
@@ -248,7 +248,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --font-size / --font-weight / --line-height
                  (font-size: CSS length, default unit pt;
                   font-weight: light|regular|bold|… or 100..900)
-            --margin T[,R[,B[,L]]]         CSS margin shorthand (default unit mm)
+            -m|--margin T[,R[,B[,L]]]      CSS margin (default: labelutils 1 mm)
             --preview [-o PREFIX]  PDF preview (temp+open, or prefix_N.pdf / dir/N.pdf)
             --scale-up         allow contain / fit-width / fit-height to enlarge
             Tone: --brightness/--contrast/--exposure/--channel
@@ -388,7 +388,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         help="Document body uses the serif stack (霞鹜文楷 / Noto Serif CJK…)",
     )
     body_face.add_argument(
-        "-m",
+        "-M",
         "--monospace",
         action="store_const",
         const="mono",
@@ -516,10 +516,16 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         help="Image channel before dither (default: v or image-type preset)",
     )
     p.add_argument(
+        "-m",
         "--margin",
         default=None,
         metavar="T[,R[,B[,L]]]",
-        help="CSS margin shorthand T[,R[,B[,L]]] (units: mm/cm/in/pt/px/em/%%; default mm)",
+        help=(
+            "CSS margin shorthand T[,R[,B[,L]]] (units: mm/cm/in/pt/px/em/%%; "
+            "default unit mm). Omit to use labelutils default (1 mm). "
+            "Global -m/--model still selects the plugin when placed before "
+            "the subcommand"
+        ),
     )
     p.add_argument(
         "--via",
