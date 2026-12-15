@@ -127,3 +127,7 @@ stats/
 target/
 v-store
 untitled.texi
+
+# packaging build outputs
+packaging/*/out/
+packaging/*/*/out/

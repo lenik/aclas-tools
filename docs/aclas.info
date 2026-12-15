@@ -31,7 +31,7 @@ File: aclas.info,  Node: aclas-tools User Guide,  Prev: Top,  Up: Top
 ************************
 
 Lenik <aclas-tools@bodz.net>
-version 0.0.0-10c3990-dirty, 2026 Table of Contents
+version 0.2.2, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Device access: #_device_access.
         • *note 2.1.  Network: #_network.
@@ -108,7 +108,16 @@ File: aclas.info,  Node: 3 Paper width,  Next: 4 QR labels,  Prev: 2 Device acce
 
 Live query: *ESC @* then *GS ( E* ‘fn=6 a=3’ (‘1D 28 45 02 00 06 03’).
 Reply is typically ‘1F’ + decimal millimetres (or tenths of mm such as
-‘600’ → 60 mm).  Fallback: 60 mm.
+‘600’ → 60 mm).  Fallback: 60 mm.  Current media lives in
+‘~/.cache/aclas-tools/media-*.json’ (same idea as xprinter-tools).
+Recent printers are tracked in ‘recents.json’.  ‘aclas media apply’
+(default / ‘--continuous’) sets infinite-length stock; ‘aclas media
+apply --height N’ sets a fixed segment.  Omit ‘--height’ on print to use
+that media: with continuous stock, ‘fit-count=min’ yields one
+content-sized strip (cut once at the end).  Pass ‘--height N’ on print
+to force fixed-length pagination for that job.  ‘aclas version’ prints
+the package version plus components (‘labelutils’, Pillow, qrcode, ...);
+‘aclas --version’ is the short package line only.
 
 
 File: aclas.info,  Node: 4 QR labels,  Next: 5 Models,  Prev: 3 Paper width,  Up: aclas-tools User Guide
@@ -137,8 +146,8 @@ Plugin             Hardware
 ‘lpbccfn’          Aclas LPBCCFN / LPB3X-class USB (‘0483:5840’), 203
                    dpi, linerless + cutter
 
-   Version 0.0.0-10c3990-dirty
-Last updated 2026-12-15 00:03:14 +0800
+   Version 0.2.2
+Last updated 2026-12-15 12:28:06 +0800
 
 
 
@@ -146,18 +155,18 @@ Tag Table:
 Node: Top73
 Node: aclas-tools User Guide411
 Ref: #aclas-tools-user-guide535
-Node: 1 Introduction975
-Ref: #_introduction1112
-Node: 2 Device access1487
-Ref: #_device_access1648
-Node: 21 Network2160
-Ref: #_network2260
-Node: 3 Paper width2573
-Ref: #_paper_width2727
-Node: 4 QR labels2922
-Ref: #_qr_labels3065
-Node: 5 Models3614
-Ref: #_models3729
+Node: 1 Introduction961
+Ref: #_introduction1098
+Node: 2 Device access1473
+Ref: #_device_access1634
+Node: 21 Network2146
+Ref: #_network2246
+Node: 3 Paper width2559
+Ref: #_paper_width2713
+Node: 4 QR labels3579
+Ref: #_qr_labels3722
+Node: 5 Models4271
+Ref: #_models4386
 
 End Tag Table
 

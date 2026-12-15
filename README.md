@@ -50,7 +50,8 @@ aclas print --preview -o /tmp/out todo.md          # write /tmp/out_1.pdf …
 
 Key options: `--fit-count min|normal|N` with `--min-fill` (default 0.62),
 `--min-font-size` (default 6 pt), `-l`/`-p` orientation (auto by default),
-`--font-sans/--font-serif/--font-mono` (CJK stacks) with `--font-family`
+`--sans` (default) / `-T|--serif` / `-m|--monospace` for the document body
+face, `--font-sans/--font-serif/--font-mono` (CJK stacks) with `--font-family`
 as an extra fallback for all three, plus `--font-size/--line-height`,
 `--scale`, `--fit`, `--dither`, `--image-type`, `--margin`,
 `-n/--copies`, `--post cut|none`. Documents need `weasyprint` and

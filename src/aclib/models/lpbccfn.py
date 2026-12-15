@@ -475,6 +475,7 @@ class LpbccfnPlugin(ModelPlugin):
             sans=getattr(args, "font_sans", None) or "",
             serif=getattr(args, "font_serif", None) or "",
             mono=getattr(args, "font_mono", None) or "",
+            body=getattr(args, "font_body", None) or "sans",
             size_pt=font_size_pt,
             line_height=float(line_height) if line_height is not None else 1.35,
         ).clamp()

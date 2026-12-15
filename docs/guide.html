@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>aclas-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;aclas-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.0.0-10c3990-dirty,</span>
+<span id="revnumber">version 0.2.2,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -519,9 +519,17 @@ probes with <code>GS ( E</code> so unrelated JetDirect devices can be filtered.<
 (or tenths of mm such as <code>600</code> → 60 mm). Fallback: 60 mm.</p>
 </div>
 <div class="paragraph">
-<p>Omit <code>--height</code> for continuous / unfixed-length linerless stock: one
-content-sized strip (fit-width), cut once at the end. Pass <code>--height N</code>
-only when you want fixed-length segments with mid-job pagination.</p>
+<p>Current media lives in <code>~/.cache/aclas-tools/media-*.json</code> (same idea as
+xprinter-tools). Recent printers are tracked in <code>recents.json</code>.
+<code>aclas media apply</code> (default / <code>--continuous</code>) sets infinite-length stock;
+<code>aclas media apply --height N</code> sets a fixed segment. Omit <code>--height</code> on
+print to use that media: with continuous stock, <code>fit-count=min</code> yields one
+content-sized strip (cut once at the end). Pass <code>--height N</code> on print to
+force fixed-length pagination for that job.</p>
+</div>
+<div class="paragraph">
+<p><code>aclas version</code> prints the package version plus components (<code>labelutils</code>,
+Pillow, qrcode, …); <code>aclas --version</code> is the short package line only.</p>
 </div>
 </div>
 </div>
@@ -570,8 +578,8 @@ aclas print --qr 'https://example.com' --title Demo --line 'scan me'</pre>
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.0.0-10c3990-dirty<br>
-Last updated 2026-12-15 00:03:14 +0800
+Version 0.2.2<br>
+Last updated 2026-12-15 12:28:06 +0800
 </div>
 </div>
 </body>

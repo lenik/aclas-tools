@@ -161,9 +161,21 @@ unless *--post none*.
 *--min-font-size* _SIZE_::
   Floor for scale-down (CSS length; default unit *pt*, default *6*).
 
+*--sans*::
+  Document body uses the sans stack (default).
+
+*-T*, *--serif*::
+  Document body uses the serif stack (bundled 霞鹜文楷 / LXGW WenKai, then
+  Noto Serif CJK…).
+
+*-m*, *--monospace*::
+  Document body uses the monospace stack.
+  (Global *-m*/*--model* still selects the printer plugin when placed before
+  the subcommand.)
+
 *--font-sans* / *--font-serif* / *--font-mono* _CSS_::
-  Body / blockquote / code stacks. Defaults: Segoe UI… + Noto Sans CJK;
-  Georgia… + Noto Serif CJK; PT Mono / Fira Code.
+  Sans / serif / code stacks. Defaults: Noto/DejaVu… + Noto Sans CJK;
+  LXGW WenKai / Noto Serif CJK…; PT Mono / Fira Code.
 
 *--font-family* _CSS_::
   Extra fallback appended to sans/serif/mono.
@@ -190,6 +202,8 @@ Examples:
   aclas print photo.jpg --image-type portrait
   aclas print notes.md --scale fit
   aclas print notes.md --scale fit --height 100 --font-size 10
+  aclas print -T notes.md --preview
+  aclas print -m notes.md --scale fit
   aclas print report.pdf --scale fit --fit-count normal
   aclas print --preview todo.md
 

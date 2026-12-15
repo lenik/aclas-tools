@@ -40,6 +40,7 @@ aclas print --preview -o /tmp/out todo.md          # 写出 /tmp/out_1.pdf …
 
 常用选项：`--fit-count min|normal|N` 与 `--min-fill`（默认 0.62）、
 `--min-font-size`（默认 6 pt）、`-l`/`-p` 方向（默认自动）、
+`--sans`（默认）/`-T|--serif`/`-m|--monospace` 选择正文字体栈、
 `--font-sans/--font-serif/--font-mono`（中日韩默认栈）与 `--font-family`（追加到三者的回退）、
 `--font-size/--line-height`、
 `--scale`、`--fit`、`--dither`、`--image-type`、`--margin`、`-n/--copies`、

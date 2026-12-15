@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aclas-tools"
+dynamic = ["version"]
+description = "Aclas ESC/POS label printer control tools"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+authors = [{ name = "Lenik", email = "aclas-tools@bodz.net" }]
+keywords = ["aclas", "escpos", "label", "printer", "thermal"]
+classifiers = [
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Topic :: Printing",
+]
+dependencies = [
+    "labelutils>=0.1.5",
+    "Pillow",
+    "qrcode",
+]
+
+[project.urls]
+Homepage = "https://github.com/lenik/aclas-tools"
+
+[project.scripts]
+aclas = "aclib.cli:main"
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["aclib*"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.py.in", "*.pyc", "__pycache__/*"]

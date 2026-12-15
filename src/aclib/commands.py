@@ -240,8 +240,10 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
             --min-fill R       min cross-axis fill for fit-count=min (default 0.62)
             --min-font-size PT floor for scale-down (default 6); body CSS size
                                after scale must stay ≥ this
+            --sans (default) / -T|--serif / -m|--monospace
+                 which stack feeds the document body
             --font-sans / --font-serif / --font-mono
-                 typeface stacks for body / blockquote / code (i18n CJK by default)
+                 typeface stacks for sans / serif / code (i18n CJK by default)
             --font-family  extra fallback appended to sans/serif/mono
             --font-size / --line-height   (font-size: CSS length, default unit pt)
             --margin T[,R[,B[,L]]]         CSS margin shorthand (default unit mm)
@@ -367,6 +369,31 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         dest="min_font_size",
         help="Min effective body font after scale-down (CSS length; default unit pt, default 6)",
     )
+    body_face = p.add_mutually_exclusive_group()
+    body_face.add_argument(
+        "--sans",
+        action="store_const",
+        const="sans",
+        dest="font_body",
+        help="Document body uses the sans stack (default)",
+    )
+    body_face.add_argument(
+        "-T",
+        "--serif",
+        action="store_const",
+        const="serif",
+        dest="font_body",
+        help="Document body uses the serif stack (霞鹜文楷 / Noto Serif CJK…)",
+    )
+    body_face.add_argument(
+        "-m",
+        "--monospace",
+        action="store_const",
+        const="mono",
+        dest="font_body",
+        help="Document body uses the monospace stack",
+    )
+    p.set_defaults(font_body="sans")
     p.add_argument(
         "--font-family",
         default=None,
@@ -379,21 +406,21 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         default=None,
         metavar="CSS",
         dest="font_sans",
-        help="Body/UI font-family (default: Noto/DejaVu/Liberation + CJK)",
+        help="Sans stack (default: Noto/DejaVu/Liberation + CJK)",
     )
     p.add_argument(
         "--font-serif",
         default=None,
         metavar="CSS",
         dest="font_serif",
-        help="Blockquote/.serif font-family (default: Georgia… + Noto Serif CJK)",
+        help="Serif stack (default: LXGW WenKai / Noto Serif CJK…)",
     )
     p.add_argument(
         "--font-mono",
         default=None,
         metavar="CSS",
         dest="font_mono",
-        help="Code/pre font-family (default: PT Mono / Fira Code)",
+        help="Mono stack for code/pre (default: PT Mono / Fira Code)",
     )
     p.add_argument(
         "--font-size",

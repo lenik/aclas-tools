@@ -3,12 +3,15 @@ project(
     version: run_command(
         'sh',
         '-c', '''
-        v=$(
-            command -v zfr >/dev/null 2>&1 && zfr version 2>/dev/null || true
-        )
-        if [ -z "$v" ] && [ -f VERSION ]; then
+        # Prefer VERSION (synced from debian/changelog) so open stanzas
+        # feed configure_file @VERSION@ / wheel dist-info before the tag exists.
+        v=
+        if [ -f VERSION ]; then
             v=$(head -n1 VERSION | tr -d '\r')
             v=${v#v}
+        fi
+        if [ -z "$v" ]; then
+            v=$(command -v zfr >/dev/null 2>&1 && zfr version -c 2>/dev/null || true)
         fi
         if [ -z "$v" ]; then
             v="0.0.0" # FIXED TO 0.0.0, DO NOT MODIFY
@@ -54,15 +57,43 @@ aclas_exe = custom_target(
     install_dir: bindir,
 )
 
+version_cfg = configuration_data()
+version_cfg.set('VERSION', meson.project_version())
+
+aclib_version_py = configure_file(
+    input: 'src/aclib/_version.py.in',
+    output: 'aclib_version.py',
+    configuration: version_cfg,
+)
+
 install_subdir(
     'src/aclib',
     install_dir: py.get_install_dir(),
     exclude_directories: ['__pycache__'],
-    exclude_files: ['*.pyc'],
+    exclude_files: ['*.pyc', '_version.py', '_version.py.in'],
+)
+
+# Meson-substituted version module.
+install_data(
+    aclib_version_py,
+    install_dir: py.get_install_dir() / 'aclib',
+    rename: '_version.py',
+)
+
+# .dist-info from a real wheel (pyproject.toml → python -m build).
+meson.add_install_script(
+    py.full_path(),
+    meson.project_source_root() / 'packaging' / 'pypi' / 'install_dist_info.py',
+    meson.project_source_root(),
+    py.get_install_dir(),
+    meson.project_name(),
+    meson.project_version(),
 )
 
 aclib_sources = files(
     'src/aclib/__init__.py',
+    'src/aclib/_version.py',
+    'src/aclib/_version.py.in',
     'src/aclib/cache.py',
     'src/aclib/cli.py',
     'src/aclib/commands.py',
@@ -83,15 +114,16 @@ aclib_sources = files(
 
 aclib_build = custom_target(
     'aclib-builddir',
-    input: aclib_sources,
+    input: [aclib_sources, aclib_version_py],
     output: 'aclib.stamp',
     command: [
         'sh',
         '-c',
-        'rm -rf "$2/aclib" && cp -a "$1" "$2/aclib" && touch "$3"',
+        'rm -rf "$2/aclib" && cp -a "$1" "$2/aclib" && cp -f "$3" "$2/aclib/_version.py" && touch "$4"',
         'sh',
         meson.project_source_root() / 'src' / 'aclib',
         meson.project_build_root(),
+        aclib_version_py,
         '@OUTPUT@',
     ],
     build_by_default: true,
@@ -161,10 +193,12 @@ custom_target(
     install_dir: pkgdocdir,
 )
 
-# Prefer an in-tree sibling labelutils/src for local builds; packaged installs
-# resolve python3-labelutils via the system path when that directory is absent.
+# build/ first so Meson-substituted aclib/_version.py wins; sibling
+# labelutils/src for local builds (packaged installs use site-packages).
 _test_pythonpath = (
-    (meson.project_source_root() / 'src')
+    meson.project_build_root()
+    + ':'
+    + (meson.project_source_root() / 'src')
     + ':'
     + (meson.project_source_root() / '..' / 'labelutils' / 'src')
 )
@@ -177,6 +211,7 @@ test(
         'PYTHONPATH=' + _test_pythonpath,
         'ACLAS_TOOLS_LOCALEDIR=' + (meson.project_build_root() / 'po'),
     ],
+    depends: [aclib_build],
     timeout: 120,
 )
 

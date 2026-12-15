@@ -76,9 +76,20 @@ class DocFontsTests(unittest.TestCase):
             serif="Foo Serif",
             mono="Foo Mono",
         ).clamp()
+        self.assertEqual(fonts.body, "sans")
         self.assertEqual(fonts.body_stack(), "'Foo Sans', 'Last Resort'")
         self.assertEqual(fonts.serif_stack(), "'Foo Serif', 'Last Resort'")
         self.assertEqual(fonts.mono_stack(), "'Foo Mono', 'Last Resort'")
+
+    def test_body_role_serif_and_mono(self) -> None:
+        serif = docprint.DocFonts(
+            sans="Foo Sans", serif="Foo Serif", mono="Foo Mono", body="serif"
+        ).clamp()
+        self.assertEqual(serif.body_stack(), "'Foo Serif'")
+        mono = docprint.DocFonts(
+            sans="Foo Sans", serif="Foo Serif", mono="Foo Mono", body="mono"
+        ).clamp()
+        self.assertEqual(mono.body_stack(), "'Foo Mono'")
 
     def test_html_wrap_uses_fonts(self) -> None:
         html = docprint._html_wrap(

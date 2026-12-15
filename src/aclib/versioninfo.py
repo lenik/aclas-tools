@@ -8,40 +8,19 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import sys
-from pathlib import Path
 from typing import Any, Optional
 
-
-def _read_version_file(path: Path) -> Optional[str]:
-    try:
-        text = path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return None
-    if not text:
-        return None
-    return text.splitlines()[0].strip().lstrip("v")
+from ._version import __version__ as _ACLAS_VERSION
 
 
 def package_version() -> str:
-    """aclas-tools version: installed dist, then VERSION file, then constant."""
+    """aclas-tools version: dist metadata, then Meson-substituted module."""
     for name in ("aclas-tools", "aclib"):
         try:
             return importlib.metadata.version(name)
         except importlib.metadata.PackageNotFoundError:
             pass
-
-    here = Path(__file__).resolve()
-    for candidate in (
-        here.parents[2] / "VERSION",  # src/aclib → repo root
-        here.parents[1] / "VERSION",
-    ):
-        ver = _read_version_file(candidate)
-        if ver:
-            return ver
-
-    from . import __version__ as fallback
-
-    return fallback
+    return _ACLAS_VERSION
 
 
 def _dist_version(*names: str) -> Optional[str]:
@@ -65,23 +44,10 @@ def _module_version(module_name: str, *, attr: str = "__version__") -> Optional[
 
 
 def _labelutils_version() -> Optional[str]:
-    """Prefer importable module / its VERSION file over stale packaged metadata."""
-    try:
-        mod = importlib.import_module("labelutils")
-    except ImportError:
-        return _dist_version("labelutils", "python3-labelutils")
-
-    ver = getattr(mod, "__version__", None)
-    # Workspace checkout: labelutils/src/labelutils → ../../VERSION
-    mod_file = getattr(mod, "__file__", None)
-    if mod_file:
-        root_version = Path(mod_file).resolve().parents[2] / "VERSION"
-        file_ver = _read_version_file(root_version)
-        if file_ver:
-            # Prefer VERSION when present (often ahead of __version__ constant).
-            return file_ver
-    if ver is not None and str(ver).strip():
-        return str(ver).strip()
+    """labelutils ``__version__`` (Meson-substituted when installed)."""
+    ver = _module_version("labelutils")
+    if ver:
+        return ver
     return _dist_version("labelutils", "python3-labelutils")
 
 
