@@ -66,6 +66,8 @@ aclas-tools (0.2.5) UNRELEASED; urgency=medium
     calibrate (honor --margin 0).
   * print: restore margin floor max(css, calibrate+1mm) so heading stays
     inside the --debug frame.
+  * Depends python3-labelutils (>= 0.1.9) for GFM task-list margin-left
+    indent.
 
  -- Lenik (谢继雷) <lenik@bodz.net>  Tue, 15 Dec 2026 22:48:00 +0800
 
