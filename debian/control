@@ -3,6 +3,7 @@ Section: utils
 Priority: optional
 Maintainer: Lenik (谢继雷) <aclas-tools@bodz.net>
 Build-Depends: debhelper-compat (= 13), meson, ninja-build, python3, python3-pil,
+               python3-qrcode, python3-labelutils (>= 0.1.2),
                gettext, asciidoctor, pandoc, texinfo
 Standards-Version: 4.6.0
 Homepage: https://github.com/lenik/aclas-tools
@@ -12,7 +13,9 @@ Package: aclas-tools
 Architecture: any
 Depends:
     python3,
+    python3-labelutils (>= 0.1.2),
     python3-pil,
+    python3-qrcode,
     ${misc:Depends}
 Recommends:
     cups-client,

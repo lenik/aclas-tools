@@ -441,7 +441,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 <h1>aclas-tools User Guide</h1>
 <div class="details">
 <span id="author" class="author">Lenik &lt;aclas-tools@bodz.net&gt;</span><br>
-<span id="revnumber">version 0.1.0,</span>
+<span id="revnumber">version 0.0.0-10c3990-dirty,</span>
 <span id="revdate">2026</span>
 </div>
 <div id="toc" class="toc2">
@@ -518,13 +518,20 @@ probes with <code>GS ( E</code> so unrelated JetDirect devices can be filtered.<
 (<code>1D 28 45 02 00 06 03</code>). Reply is typically <code>1F</code> + decimal millimetres
 (or tenths of mm such as <code>600</code> → 60 mm). Fallback: 60 mm.</p>
 </div>
+<div class="paragraph">
+<p>Omit <code>--height</code> for continuous / unfixed-length linerless stock: one
+content-sized strip (fit-width), cut once at the end. Pass <code>--height N</code>
+only when you want fixed-length segments with mid-job pagination.</p>
+</div>
 </div>
 </div>
 <div class="sect1">
 <h2 id="_qr_labels">4. QR labels</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>QR printing uses Epson-compatible <strong>GS ( k</strong> (model 2, ECC M, store + print).
+<p>QR printing is host-rasterized with python-qrcode and sent as <strong>GS v 0</strong>
+(ECC M). Native Epson <strong>GS ( k</strong> is not used — LPBCCFN firmware rejects it
+with an on-paper unsupported-command error per function.
 Text is encoded as <strong>GB18030</strong> (Aclas character set). Layout matches the
 Wi-Fi sticker used by <code>nm-connection-screen</code>: centered title, QR, SSID /
 password lines, then feed-and-cut (<code>GS V 65 n</code>).</p>
@@ -563,8 +570,8 @@ aclas print --qr 'https://example.com' --title Demo --line 'scan me'</pre>
 </div>
 <div id="footer">
 <div id="footer-text">
-Version 0.1.0<br>
-Last updated 2026-12-14 13:00:34 +0800
+Version 0.0.0-10c3990-dirty<br>
+Last updated 2026-12-15 00:03:14 +0800
 </div>
 </div>
 </body>

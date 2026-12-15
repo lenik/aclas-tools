@@ -61,9 +61,11 @@ class DocFontsTests(unittest.TestCase):
             line_height=0.2,
         ).clamp()
         self.assertEqual(fonts.family, "")
-        self.assertEqual(fonts.sans, docprint.DEFAULT_FONT_SANS)
-        self.assertEqual(fonts.serif, docprint.DEFAULT_FONT_SERIF)
-        self.assertEqual(fonts.mono, docprint.DEFAULT_FONT_MONO)
+        from labelutils.docfonts import format_font_stack
+
+        self.assertEqual(fonts.sans, format_font_stack(docprint.DEFAULT_FONT_SANS))
+        self.assertEqual(fonts.serif, format_font_stack(docprint.DEFAULT_FONT_SERIF))
+        self.assertEqual(fonts.mono, format_font_stack(docprint.DEFAULT_FONT_MONO))
         self.assertEqual(fonts.size_pt, 1.0)
         self.assertEqual(fonts.line_height, 1.0)
 
@@ -74,9 +76,9 @@ class DocFontsTests(unittest.TestCase):
             serif="Foo Serif",
             mono="Foo Mono",
         ).clamp()
-        self.assertEqual(fonts.body_stack(), "Foo Sans, Last Resort")
-        self.assertEqual(fonts.serif_stack(), "Foo Serif, Last Resort")
-        self.assertEqual(fonts.mono_stack(), "Foo Mono, Last Resort")
+        self.assertEqual(fonts.body_stack(), "'Foo Sans', 'Last Resort'")
+        self.assertEqual(fonts.serif_stack(), "'Foo Serif', 'Last Resort'")
+        self.assertEqual(fonts.mono_stack(), "'Foo Mono', 'Last Resort'")
 
     def test_html_wrap_uses_fonts(self) -> None:
         html = docprint._html_wrap(
@@ -92,9 +94,9 @@ class DocFontsTests(unittest.TestCase):
                 line_height=1.5,
             ),
         )
-        self.assertIn("font-family:Foo Sans, Fallback", html)
-        self.assertIn("font-family:Foo Mono, Fallback", html)
-        self.assertIn("font-family:Foo Serif, Fallback", html)
+        self.assertIn("font-family:'Foo Sans', 'Fallback'", html)
+        self.assertIn("font-family:'Foo Mono', 'Fallback'", html)
+        self.assertIn("font-family:'Foo Serif', 'Fallback'", html)
         self.assertIn("font-size:8pt", html)
         self.assertIn("line-height:1.5", html)
         self.assertIn("size:60mm 60mm", html)

@@ -26,7 +26,11 @@ class TestEscpos(unittest.TestCase):
         )
         self.assertIsNone(escpos.wifi_payload_password("WIFI:T:nopass;S:Open;;"))
 
-    def test_qr_job_contains_markers(self) -> None:
+    def test_qr_job_uses_raster_not_gs_k(self) -> None:
+        try:
+            import qrcode  # noqa: F401
+        except ImportError:  # pragma: no cover
+            self.skipTest("python-qrcode not installed")
         job = escpos.build_wifi_qr_label(
             "Demo",
             "WIFI:T:WPA;S:Demo;P:abc123;;",
@@ -34,7 +38,8 @@ class TestEscpos(unittest.TestCase):
             large=True,
         )
         self.assertTrue(job.startswith(b"\x1b\x40"))
-        self.assertIn(b"\x1d\x28\x6b", job)  # GS ( k
+        self.assertNotIn(b"\x1d\x28\x6b", job)  # no native GS ( k
+        self.assertIn(b"\x1d\x76\x30", job)  # GS v 0 raster QR
         self.assertIn(b"\x1d\x56\x41", job)  # GS V 65
         self.assertIn("Demo".encode("gb18030"), job)
 
@@ -82,10 +87,22 @@ def _walk_raster_job(job: bytes) -> dict:
 
 
 class _Plan:
-    def __init__(self, x: int, y: int, copies: int = 1) -> None:
+    def __init__(
+        self,
+        x: int,
+        y: int,
+        copies: int = 1,
+        *,
+        top_mm: float = 0.0,
+        bottom_mm: float = 0.0,
+    ) -> None:
         self.placed_x_dots = x
         self.placed_y_dots = y
         self.copies = copies
+        self.margins = type(
+            "M", (), {"top": top_mm, "bottom": bottom_mm, "left": 0.0, "right": 0.0}
+        )()
+        self.label_h_mm = 0.0
 
 
 class TestRaster(unittest.TestCase):
@@ -100,7 +117,35 @@ class TestRaster(unittest.TestCase):
         geo = escpos.PaperGeometry()
         self.assertEqual(geo.width_mm, 60.0)
         self.assertEqual(geo.height_mm, geo.width_mm)
+        self.assertFalse(geo.continuous)
         self.assertEqual(escpos.DPI, escpos.HEAD_DPI)
+
+    def test_continuous_sizes_to_content_not_layout_height(self) -> None:
+        geo = escpos.PaperGeometry(60, escpos.CONTINUOUS_LAYOUT_HEIGHT_MM, continuous=True)
+        mono = self.Image.new("1", (100, 50), 0)
+        plan = _Plan(10, 9999, top_mm=2.0, bottom_mm=2.0)
+        job = escpos.build_raster_job(mono, geo, plan, post="cut")
+        info = _walk_raster_job(job)
+        mt = escpos.mm_to_dots(2.0)
+        mb = escpos.mm_to_dots(2.0)
+        # trim_whitespace may pad ±2px around the ink bbox
+        self.assertGreaterEqual(info["rows"], 50)
+        self.assertLess(info["rows"], 80)
+        self.assertEqual(info["feed"] + info["rows"], mt + info["rows"] + mb)
+        self.assertEqual(info["cuts"], 1)
+        self.assertLess(plan.label_h_mm, 20.0)
+
+    def test_continuous_trims_virtual_page_whitespace(self) -> None:
+        geo = escpos.PaperGeometry(60, escpos.CONTINUOUS_LAYOUT_HEIGHT_MM, continuous=True)
+        page_h = escpos.mm_to_dots(escpos.CONTINUOUS_LAYOUT_HEIGHT_MM)
+        page_w = escpos.mm_to_dots(60)
+        mono = self.Image.new("1", (page_w, page_h), 255)
+        mono.paste(0, (40, 10, 200, 80))
+        plan = _Plan(0, 0)
+        job = escpos.build_raster_job(mono, geo, plan, post="none")
+        info = _walk_raster_job(job)
+        self.assertLess(info["rows"], 200)
+        self.assertLess(plan.label_h_mm, 30.0)
 
     def test_raster_gs_v0_header(self) -> None:
         img = self.Image.new("1", (12, 3), 0)

@@ -195,16 +195,49 @@ def usb_status_items(info: DeviceInfo) -> list[StatusItem]:
     ]
 
 
+def _offline_model_plugin(g: GlobalOptions) -> Optional[ModelPlugin]:
+    """Last-used / sole registered model when no matching USB device is present."""
+    from . import cache
+
+    if g.model:
+        return get_plugin(g.model)
+    last = cache.load_last_model()
+    if last:
+        try:
+            return get_plugin(last)
+        except KeyError:
+            pass
+    models = list_models()
+    if len(models) == 1:
+        return get_plugin(models[0])
+    return None
+
+
 def pick_device_and_model(
     g: GlobalOptions,
+    *,
+    offline_ok: bool = False,
 ) -> tuple[Optional[DeviceInfo], ModelPlugin]:
+    """Resolve --model (or auto-detect) and the best matching USB device.
+
+    When *offline_ok* is true (``print --preview``), unmatched / missing USB
+    falls back to ``--model``, recents.json, or the sole registered plugin —
+    with ``info=None`` so geometry comes from cache/CLI.
+    """
+    from . import cache
+
     # Network target alone is enough — no USB required.
     if g.host or g.uri or endpoint_from_env():
         plugin = get_plugin(g.model) if g.model else get_plugin("lpbccfn")
         devices = discover_devices(vid=g.vid, pid=g.pid)
         if g.device:
             devices = [d for d in devices if d.lp_path == g.device] or devices
-        return (devices[0] if devices else None), plugin
+        info = devices[0] if devices else None
+        cache.save_recent(
+            model=plugin.name,
+            serial=(info.serial if info else "") or "",
+        )
+        return info, plugin
 
     devices = discover_devices(vid=g.vid, pid=g.pid)
     if g.device:
@@ -220,6 +253,12 @@ def pick_device_and_model(
         info = scored[0][1] if scored and scored[0][0] > 0 else (
             devices[0] if devices else None
         )
+        if offline_ok and info is not None and plugin.match_score(info) <= 0:
+            info = None
+        cache.save_recent(
+            model=plugin.name,
+            serial=(info.serial if info else "") or "",
+        )
         return info, plugin
 
     best: tuple[float, Optional[ModelPlugin], Optional[DeviceInfo]] = (
@@ -234,17 +273,33 @@ def pick_device_and_model(
                 best = (score, plugin, d)
 
     if best[1] is None:
+        if offline_ok:
+            plugin = _offline_model_plugin(g)
+            if plugin is not None:
+                latest = cache.load_latest_recent()
+                serial = ""
+                if latest and latest.get("model") == plugin.name:
+                    serial = latest.get("serial") or ""
+                cache.save_recent(model=plugin.name, serial=serial)
+                return None, plugin
         if not devices:
             raise LookupError(
                 "no USB printer under /dev/usb/lp* and no --host/--uri "
                 "(or ACLAS_HOST). Plug in USB, pass --host IP, or: aclas discover"
+                + (" (or use a prior media cache for --preview)" if offline_ok else "")
             )
         raise LookupError(
             "USB printer found but no model plugin matched: "
             f"{devices[0].vid_pid} {devices[0].product!r}. "
             f"Known models: {', '.join(list_models())}. "
-            "Pass --model explicitly."
+            "Pass --model explicitly"
+            + (" (or rely on recents for --preview)" if offline_ok else "")
+            + "."
         )
+    cache.save_recent(
+        model=best[1].name,
+        serial=(best[2].serial if best[2] else "") or "",
+    )
     return best[2], best[1]
 
 

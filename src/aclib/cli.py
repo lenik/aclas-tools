@@ -13,11 +13,11 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from . import __version__
 from . import models as _models  # noqa: F401  — register plugins
 from .commands import COMMANDS, add_command_parsers, dispatch
 from .models.base import GlobalOptions, UnsupportedCommand
 from .plugin import list_models
+from .versioninfo import package_version
 
 
 def _repo_root() -> Path:
@@ -235,7 +235,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return int(e.code) if isinstance(e.code, int) else 2
 
     if g.want_version:
-        print(f"aclas {__version__}")
+        print(f"aclas {package_version()}")
         return 0
 
     if g.want_help and not cmd_argv:

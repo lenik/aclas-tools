@@ -51,9 +51,22 @@ Live query: *ESC @* then *GS ( E* `fn=6 a=3`
 (`1D 28 45 02 00 06 03`). Reply is typically `1F` + decimal millimetres
 (or tenths of mm such as `600` → 60 mm). Fallback: 60 mm.
 
+Current media lives in `~/.cache/aclas-tools/media-*.json` (same idea as
+xprinter-tools). Recent printers are tracked in `recents.json`.
+`aclas media apply` (default / `--continuous`) sets infinite-length stock;
+`aclas media apply --height N` sets a fixed segment. Omit `--height` on
+print to use that media: with continuous stock, `fit-count=min` yields one
+content-sized strip (cut once at the end). Pass `--height N` on print to
+force fixed-length pagination for that job.
+
+`aclas version` prints the package version plus components (`labelutils`,
+Pillow, qrcode, …); `aclas --version` is the short package line only.
+
 == QR labels
 
-QR printing uses Epson-compatible *GS ( k* (model 2, ECC M, store + print).
+QR printing is host-rasterized with python-qrcode and sent as *GS v 0*
+(ECC M). Native Epson *GS ( k* is not used — LPBCCFN firmware rejects it
+with an on-paper unsupported-command error per function.
 Text is encoded as *GB18030* (Aclas character set). Layout matches the
 Wi-Fi sticker used by `nm-connection-screen`: centered title, QR, SSID /
 password lines, then feed-and-cut (`GS V 65 n`).

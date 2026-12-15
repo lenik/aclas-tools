@@ -63,17 +63,19 @@ install_subdir(
 
 aclib_sources = files(
     'src/aclib/__init__.py',
-    'src/aclib/_bluenoise64.py',
+    'src/aclib/cache.py',
     'src/aclib/cli.py',
     'src/aclib/commands.py',
     'src/aclib/cups.py',
     'src/aclib/device.py',
     'src/aclib/docprint.py',
     'src/aclib/escpos.py',
+    'src/aclib/escpos_backend.py',
     'src/aclib/format.py',
     'src/aclib/imageprint.py',
     'src/aclib/net.py',
     'src/aclib/plugin.py',
+    'src/aclib/versioninfo.py',
     'src/aclib/models/__init__.py',
     'src/aclib/models/base.py',
     'src/aclib/models/lpbccfn.py',
@@ -159,14 +161,23 @@ custom_target(
     install_dir: pkgdocdir,
 )
 
+# Prefer an in-tree sibling labelutils/src for local builds; packaged installs
+# resolve python3-labelutils via the system path when that directory is absent.
+_test_pythonpath = (
+    (meson.project_source_root() / 'src')
+    + ':'
+    + (meson.project_source_root() / '..' / 'labelutils' / 'src')
+)
+
 test(
     'python-unit',
     py,
     args: ['-m', 'unittest', 'discover', '-s', (meson.project_source_root() / 'tests'), '-p', 'test_*.py'],
     env: [
-        'PYTHONPATH=' + (meson.project_source_root() / 'src'),
+        'PYTHONPATH=' + _test_pythonpath,
         'ACLAS_TOOLS_LOCALEDIR=' + (meson.project_build_root() / 'po'),
     ],
+    timeout: 120,
 )
 
 zfr = find_program('zfr', required: false)

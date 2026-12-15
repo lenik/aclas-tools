@@ -27,6 +27,39 @@ aclas-tools (0.2.0) unstable; urgency=medium
     JSON/JSONL; honour --device filter.
   * debian: depend on python3-pil; recommend markdown, pymdownx,
     weasyprint, pymupdf, python3-docx.
+  * Depend on python3-labelutils (>= 0.1.2): the raster pipeline
+    (lengths, tone, dither, layout, docconvert, preview) now lives in
+    the shared labelutils library; escpos_backend.EscposBackend
+    implements its RasterBackend (203 dpi, GS v 0 packing,
+    build_raster_job); imageprint/docprint remain as ESC/POS-bound
+    compatibility shims.
+  * meson: unit-test PYTHONPATH includes sibling labelutils/src for
+    local builds.
+  * print: rasterize --test/--qr/--wifi-qr via python-qrcode + GS v 0
+    (LPBCCFN rejects GS ( k as unsupported).
+  * raw: dest for -c/--command is raw_command so it no longer clobbers
+    the subparser command name (dispatch reported unsupported: …).
+  * debian: depend on python3-qrcode.
+  * print: omit --height ⇒ continuous unfixed-length strip (fit-width,
+    fit-count=min → one content-sized page, cut once); --height N keeps
+    fixed-page pagination.
+  * print: document CSS/fonts via labelutils — prefer Noto Sans (avoid
+    Segoe→Amiri word-spacing blowout on md/pdf).
+  * Depends on labelutils font stacks as name tuples
+    (format_font_stack).
+  * print: --fit-count default remains min; docs respect --margin as
+    printable inset.
+  * aclas.py / build/aclas: prefer sibling ../labelutils/src on sys.path
+    (same layout meson uses for unit tests) so local runs pick workspace
+    labelutils over the packaged module.
+  * media: local cache under ~/.cache/aclas-tools (xprinter-tools pattern);
+    `media apply` [--continuous|--height] sets current stock; print geometry
+    is CLI > live width > cache. Continuous / infinite-length media keeps
+    fit-count=min so layout resolves to one content-sized page.
+  * cache: last-model.json → recents.json (serial+model history, migrate
+    legacy file); offline --preview uses latest recent + media-<serial>.
+  * version: `aclas version` reports package + components (labelutils,
+    Pillow, qrcode, WeasyPrint, …); `--version` stays short.
 
   [ Lenik ]
   * print: merge --margin into CSS shorthand T[,R[,B[,L]]] with units; -

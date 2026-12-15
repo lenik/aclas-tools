@@ -4,9 +4,13 @@
 """ESC/POS builders for Aclas LPBCCFN / LPB3X-class label printers.
 
 Command references:
-  - Epson ESC/POS (GS ( k QR, GS ( E fn6 paper width, GS V cut, …)
+  - Epson ESC/POS (GS ( E fn6 paper width, GS V cut, GS v 0 raster, …)
   - Aclas PP7X / PP8X Printer Command Manuals (ESC/POS family)
   - Aclas LPB3X product docs: enhanced ESC/POS, 203 dpi, GB18030, QRCode
+
+QR stickers are host-rasterized (python-qrcode → GS v 0). Native Epson
+``GS ( k`` helpers remain for raw/experiments; LPBCCFN firmware treats
+those as unsupported and prints an error glyph per command.
 """
 
 from __future__ import annotations
@@ -25,13 +29,20 @@ DEFAULT_WIDTH_MM = 60
 MARGIN_MM = 8
 # Rows per GS v 0 command; keeps each raster block inside small receive buffers.
 RASTER_BAND_ROWS = 256
+# Virtual page length used only while laying out continuous (unfixed-length)
+# jobs so WeasyPrint / fit-width see a tall strip; emit path sizes to content.
+CONTINUOUS_LAYOUT_HEIGHT_MM = 5000.0
 
 
 @dataclass
 class PaperGeometry:
     width_mm: float = float(DEFAULT_WIDTH_MM)
-    # Page segment length for linerless stock (cut after each page).
+    # Page segment length for fixed-length linerless cuts; ignored for emit
+    # when continuous=True (content determines strip length).
     height_mm: float = float(DEFAULT_WIDTH_MM)
+    # Unfixed-length roll: one content-sized strip, cut only after the job
+    # (no mid-pagination into square segments).
+    continuous: bool = False
 
 
 # cut: GS V after every page; keep: same as cut (linerless pages must be
@@ -42,6 +53,29 @@ POST_ACTIONS: tuple[str, ...] = ("cut", "none", "keep")
 
 def mm_to_dots(mm: float, *, dpi: int = HEAD_DPI) -> int:
     return int((mm * dpi * 10 + 127) // 254)
+
+
+def dots_to_mm(dots: float, *, dpi: int = HEAD_DPI) -> float:
+    return float(dots) * 25.4 / float(dpi)
+
+
+def _trim_mode1_whitespace(img: "Image.Image", *, pad: int = 2) -> "Image.Image":
+    """Crop white borders from a mode ``1`` bitmap (fallback if labelutils missing)."""
+    from PIL import Image
+
+    if img.mode != "1":
+        img = img.convert("1")
+    # Mode 1: 0=black ink, 255=white. getbbox on inverted finds ink.
+    ink = Image.eval(img, lambda p: 0 if p else 255)
+    bbox = ink.getbbox()
+    if not bbox:
+        return img
+    l, t, r, b = bbox
+    l = max(0, l - pad)
+    t = max(0, t - pad)
+    r = min(img.size[0], r + pad)
+    b = min(img.size[1], b + pad)
+    return img.crop((l, t, r, b))
 
 
 def encode_text(utf8: str, *, encoding: str = "gb18030") -> bytes:
@@ -221,7 +255,8 @@ def barcode(
 def estimate_qr_modules(payload: str | bytes) -> int:
     """Rough QR module count without libqrencode (version estimate).
 
-    Used to size GS ( k module size against paper width.
+    Kept for callers that size layouts before rendering; prefer
+    :func:`qr_matrix_size` when python-qrcode is available.
     """
     if isinstance(payload, str):
         n = len(payload.encode("utf-8"))
@@ -233,6 +268,84 @@ def estimate_qr_modules(payload: str | bytes) -> int:
         if n <= cap:
             return 17 + 4 * ver  # modules = 17+4*version for model 2
     return 57  # version 10
+
+
+def _qr_payload_str(payload: str | bytes) -> str:
+    if isinstance(payload, str):
+        return payload
+    try:
+        return payload.decode("utf-8")
+    except UnicodeDecodeError:
+        return payload.decode("latin-1")
+
+
+def qr_matrix_size(payload: str | bytes, *, border: int = 2) -> int:
+    """Module count including quiet-zone border (requires python-qrcode)."""
+    import qrcode
+
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=1,
+        border=border,
+    )
+    qr.add_data(_qr_payload_str(payload))
+    qr.make(fit=True)
+    return int(qr.modules_count) + 2 * border
+
+
+def render_qr_bitmap(
+    payload: str | bytes,
+    *,
+    module_size: int = 3,
+    border: int = 2,
+) -> "Image.Image":
+    """Host-side QR → mode ``1`` bitmap (black=0), scaled by *module_size*."""
+    import qrcode
+    from PIL import Image
+
+    module_size = max(1, min(16, int(module_size)))
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=1,
+        border=border,
+    )
+    qr.add_data(_qr_payload_str(payload))
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white").convert("1")
+    if module_size != 1:
+        w, h = img.size
+        img = img.resize((w * module_size, h * module_size), Image.NEAREST)
+    return img
+
+
+def center_bitmap(img: "Image.Image", paper_dots: int) -> "Image.Image":
+    """Pad *img* to *paper_dots* wide (white) so GS v 0 appears centered."""
+    from PIL import Image
+
+    if img.mode != "1":
+        img = img.convert("1")
+    w, h = img.size
+    paper_dots = max(paper_dots, w)
+    canvas = Image.new("1", (paper_dots, h), 255)
+    canvas.paste(img, ((paper_dots - w) // 2, 0))
+    return canvas
+
+
+def raster_bitmap_banded(
+    img: "Image.Image",
+    *,
+    band_rows: int = RASTER_BAND_ROWS,
+) -> bytes:
+    """Emit GS v 0 bands covering the full width of *img*."""
+    if img.mode != "1":
+        img = img.convert("1")
+    w, h = img.size
+    band = max(1, int(band_rows))
+    out = bytearray()
+    for top in range(0, h, band):
+        bottom = min(h, top + band)
+        out += raster_gs_v0(img.crop((0, top, w, bottom)))
+    return bytes(out)
 
 
 def build_centered_text_line(text: str) -> bytes:
@@ -249,12 +362,12 @@ def build_qr_label(
     margin_mm: int = MARGIN_MM,
     cut_after: bool = True,
 ) -> bytes:
-    """Build a centered QR sticker job (init → title → QR → footer → cut)."""
-    if isinstance(payload, str):
-        payload_b = payload.encode("utf-8")
-    else:
-        payload_b = payload
+    """Build a centered QR sticker (init → title → GS v 0 QR → footer → cut).
 
+    QR is rasterized on the host. LPBCCFN / LPB3X advertise QRCode support but
+    reject Epson ``GS ( k`` with an on-paper “unsupported command” error for
+    each function call — so native QR is not used here.
+    """
     paper_width_mm = max(40, min(90, int(paper_width_mm or DEFAULT_WIDTH_MM)))
     margin_dots = mm_to_dots(margin_mm)
     paper_dots = mm_to_dots(paper_width_mm)
@@ -263,10 +376,14 @@ def build_qr_label(
         max_qr_dots = paper_dots * 3 // 4
 
     gap_dots = max(16, min(255, mm_to_dots(4)))
-    modules = estimate_qr_modules(payload_b)
+    border = 2
+    try:
+        modules = qr_matrix_size(payload, border=border)
+    except ImportError:
+        modules = estimate_qr_modules(payload) + 2 * border
 
     if large:
-        module_size = max_qr_dots // modules
+        module_size = max_qr_dots // max(1, modules)
         module_size = max(2, min(8, module_size))
         while module_size > 2 and module_size * modules > max_qr_dots:
             module_size -= 1
@@ -277,6 +394,9 @@ def build_qr_label(
             module_size -= 1
         text_mag = 0x00
 
+    qr_img = render_qr_bitmap(payload, module_size=module_size, border=border)
+    qr_img = center_bitmap(qr_img, paper_dots)
+
     out = bytearray()
     out += init()
     out += set_motion_units()
@@ -286,11 +406,9 @@ def build_qr_label(
     if title:
         out += build_centered_text_line(title)
     out += feed_dots(gap_dots)
-    out += qr_model(2)
-    out += qr_module_size(module_size)
-    out += qr_ecc("M")
-    out += qr_store(payload_b)
-    out += qr_print()
+    # GS v 0 ignores ESC a; left padding in the bitmap centers the symbol.
+    out += align(0)
+    out += raster_bitmap_banded(qr_img)
     out += feed_dots(gap_dots)
     out += char_size(text_mag)
     out += align(1)
@@ -456,33 +574,73 @@ def build_raster_job(
     post: PostAction = "cut",
     band_rows: int = RASTER_BAND_ROWS,
 ) -> bytes:
-    """One linerless page per copy: ESC @ → GS P → ESC a 0 → raster → cut.
+    """One linerless page/strip per copy: ESC @ → GS P → ESC a 0 → raster → cut.
 
-    *mono* is pasted at ``(plan.placed_x_dots, plan.placed_y_dots)`` onto a
-    white canvas the size of the whole page (``geo`` at :data:`DPI`), so the
-    left offset becomes leading white pixels in every row. Blank rows above
-    and below the content are sent as ESC J feeds instead of raster data;
-    the page therefore always advances exactly ``geo.height_mm``.
+    Fixed-length (``geo.continuous`` false): *mono* is pasted at
+    ``(plan.placed_x_dots, plan.placed_y_dots)`` onto a white canvas the size
+    of the whole page (``geo`` at :data:`DPI`). Blank rows above/below are
+    ESC J feeds so the page advances exactly ``geo.height_mm``.
+
+    Continuous (unfixed-length roll): strip height follows content + margins;
+    vertical centering inside the tall layout page is discarded so the job
+    does not feed metres of blank paper.
     """
     from PIL import Image
 
-    if geo.width_mm <= 0 or geo.height_mm <= 0:
-        raise ValueError("paper width/height must be > 0")
+    if geo.width_mm <= 0:
+        raise ValueError("paper width must be > 0")
+    if not geo.continuous and geo.height_mm <= 0:
+        raise ValueError("paper height must be > 0")
     if post not in POST_ACTIONS:
         raise ValueError(f"unknown post action {post!r}")
     page_w = mm_to_dots(geo.width_mm, dpi=DPI)
-    page_h = mm_to_dots(geo.height_mm, dpi=DPI)
     x = int(getattr(plan, "placed_x_dots", 0))
-    y = int(getattr(plan, "placed_y_dots", 0))
     copies = max(1, int(getattr(plan, "copies", 1) or 1))
 
     if mono.mode != "1":
         mono = mono.convert("1")
-    canvas = Image.new("1", (page_w, page_h), 255)
-    canvas.paste(mono, (x, y))
 
-    y0 = max(0, min(page_h, y))
-    y1 = max(y0, min(page_h, y + mono.size[1]))
+    if geo.continuous:
+        # Layout used a tall virtual page; fit-width tiles are often that full
+        # height with content at the top. Crop empty bands so the strip is
+        # content-sized (no mid-pagination and no metres of blank feed).
+        try:
+            from labelutils import trim_whitespace
+
+            mono = trim_whitespace(mono)
+        except Exception:
+            mono = _trim_mode1_whitespace(mono)
+        margins = getattr(plan, "margins", None)
+        mt = mm_to_dots(float(getattr(margins, "top", 0) or 0), dpi=DPI)
+        mb = mm_to_dots(float(getattr(margins, "bottom", 0) or 0), dpi=DPI)
+        # Horizontal placement from the plan; vertical starts at top margin.
+        x = max(0, min(page_w - 1, x))
+        if mono.size[0] < page_w:
+            x = max(0, (page_w - mono.size[0]) // 2)
+        page_h = mt + mono.size[1] + mb
+        if page_h <= 0:
+            raise ValueError("continuous strip height must be > 0")
+        canvas = Image.new("1", (page_w, page_h), 255)
+        canvas.paste(mono, (x, mt))
+        y0, y1 = mt, mt + mono.size[1]
+        try:
+            h_mm = round(dots_to_mm(page_h, dpi=DPI), 3)
+            plan.label_h_mm = h_mm
+            plan.printable_h_mm = h_mm
+            plan.placed_y_dots = mt
+            plan.placed_h_dots = mono.size[1]
+            plan.image_h_px = mono.size[1]
+            plan.preview_mono = mono
+        except Exception:
+            pass
+    else:
+        page_h = mm_to_dots(geo.height_mm, dpi=DPI)
+        y = int(getattr(plan, "placed_y_dots", 0))
+        canvas = Image.new("1", (page_w, page_h), 255)
+        canvas.paste(mono, (x, y))
+        y0 = max(0, min(page_h, y))
+        y1 = max(y0, min(page_h, y + mono.size[1]))
+
     band = max(1, int(band_rows))
 
     page = bytearray()

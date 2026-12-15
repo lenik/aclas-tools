@@ -84,8 +84,12 @@ Scan local IPv4 LAN subnet(s) for TCP :9100, then ESC/POS-probe open ports.
 
 === media
 
-*info*:: Full report. +
-*geom* / *width*:: Paper width from live query or fallback.
+*info*:: Live width + local cache (`~/.cache/aclas-tools`). +
+*geom* / *width* / *height*:: Geometry fields. +
+*apply*:: Write current media to the local cache (no printer SIZE command).
+Default / *--continuous* → infinite-length stock; *--height* _N_ → fixed
+segment. Print then uses CLI > live width > cache; with continuous media,
+*--fit-count min* is one content-sized page.
 
 === cutter
 
@@ -106,10 +110,11 @@ PDF, Markdown, text, HTML, DOCX/ODT via LibreOffice) at 203 dpi into ESC/POS
 PyMuPDF (PDF → raster). Files without a known extension print as plain text
 when they decode as UTF-8 or GB18030.
 
-Each raster page is one linerless segment of *--width* × *--height* mm,
-cut after printing unless *--post none*. The width comes from *--width*, else
-the live *GS ( E* reply, else 60 mm; the height defaults to the width (a square
-page).
+Raster jobs use *--width* × media height. Width: *--width*, else live
+*GS ( E*, else cache / 60 mm. Height: *--height* for fixed segments; omit it
+for continuous / infinite-length media from cache (or the linerless default),
+where *--fit-count min* produces one content-sized strip cut at the end
+unless *--post none*.
 
 *--test*:: Built-in test sticker. +
 *--qr* _DATA_:: QR payload. +
@@ -191,6 +196,22 @@ Examples:
 === raw
 
 Send raw ESC/POS bytes (stdin / *-f* / *-c*).
+
+=== version
+
+Print *aclas* version and important component versions (*labelutils*,
+*Pillow*, *qrcode*, WeasyPrint, …). Use *--json* for a structured report.
+Short form: *aclas --version* (package version only).
+
+== Files
+
+*$XDG_CACHE_HOME/aclas-tools/recents.json*::
+  Recent printers as ``[{serial, model, saved_at}, ...]`` (newest first when
+  read). Offline ``--preview`` picks the latest entry, then loads paper
+  settings from ``media-<serial>.json``.
+
+*$XDG_CACHE_HOME/aclas-tools/media-*.json*::
+  Cached media geometry per printer serial (continuous or fixed height).
 
 == See also
 

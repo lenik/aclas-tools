@@ -26,6 +26,7 @@ COMMANDS = (
     "feed",
     "print",
     "raw",
+    "version",
 )
 
 
@@ -128,12 +129,18 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
 
     p = sub.add_parser(
         "media",
-        help="Query paper / media geometry",
+        help="Query / apply paper media (live width + local cache)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=textwrap.dedent(
             """\
             Topics:
-              info|geom|width  Live GS ( E paper width when usblp allows reads
+              info|geom|width|height  Live GS ( E width + ~/.cache/aclas-tools
+              apply   Set current media in the local cache (no printer SIZE cmd).
+                      Default / --continuous → infinite-length stock so
+                      fit-count=min yields one content-sized page.
+                      --height N → fixed segment length.
+
+            Geometry priority for print: CLI > live width > cache.
             """
         ),
     )
@@ -141,8 +148,20 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         "topic",
         nargs="?",
         default="info",
-        choices=["info", "geom", "width"],
+        choices=["info", "geom", "width", "height", "apply"],
         metavar="topic",
+    )
+    p.add_argument("--width", type=float, default=None, help="Paper width mm")
+    p.add_argument(
+        "--height",
+        type=float,
+        default=None,
+        help="Fixed segment length mm (omit / use --continuous for infinite)",
+    )
+    p.add_argument(
+        "--continuous",
+        action="store_true",
+        help="Infinite-length / unfixed stock (default when applying without --height)",
     )
     p.set_defaults(command="media")
 
@@ -192,29 +211,32 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
               aclas print --text 'Hello' --large
               aclas print --preview --test
               aclas print photo.jpg --image-type portrait
-              aclas print notes.md --scale fit
-              aclas print notes.md --scale fit --height 100 --font-size 10
-              aclas print poster.png --scale fit-width --fit-count 3
-              aclas print report.pdf --scale fit --fit-count normal -p
+              aclas print notes.md
+              aclas print notes.md --height 60 --scale fit --font-size 10
+              aclas print poster.png --height 60 --scale fit-width --fit-count 3
+              aclas print report.pdf --height 100 --scale fit --fit-count normal -p
               aclas print --preview todo.md
               aclas print --preview -o /tmp/aclas-out todo.md
 
             Images / documents (png/jpg/gif/bmp/tiff/webp, pdf/md/txt/html/docx…)
-            are rasterized at 203 dpi and sent as ESC/POS GS v 0, one page per
-            linerless segment (cut after each page unless --post none).
-            Page size: --width (else live GS ( E, else 60 mm) × --height
-            (default = width, i.e. a square page). Extensionless text files
-            print like .txt. Docs need weasyprint + python3-pymupdf.
+            are rasterized at 203 dpi and sent as ESC/POS GS v 0.
+            Default stock is continuous / unfixed-length: one content-sized
+            strip, cut once at the end (--post cut). Pass --height N for
+            fixed-length segments (paginate + cut after each page).
+            Width: --width (else live GS ( E, else 60 mm). Extensionless text
+            files print like .txt. Docs need weasyprint + python3-pymupdf.
 
             --scale none|fit|fit-width|fit-height
-                 images default fit; docs default none
+                 continuous default: fit-width; fixed pages: fit (images) /
+                 none (docs)
             --fit fill|cover|contain|none
                  object-fit on one page (alone ⇒ --scale fit;
                  default: cover for images, contain for documents)
             --fit-count min|normal|N   (each job = one full page / "tile")
-                 min (default) → fewest pages with cross-axis fill ≥ --min-fill
-                 normal        → full-bleed pagination (more pages, less waste)
-                 N             → hard max / tile budget
+                 min (default) → fewest pages with cross-axis fill ≥ --min-fill;
+                 with continuous / infinite-length media this is one page whose
+                 length follows content
+                 normal → full-bleed pagination; N → hard tile budget
             --min-fill R       min cross-axis fill for fit-count=min (default 0.62)
             --min-font-size PT floor for scale-down (default 6); body CSS size
                                after scale must stay ≥ this
@@ -271,7 +293,10 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         "--height",
         type=float,
         default=None,
-        help="Page (segment) length mm for images/docs (default: = width)",
+        help=(
+            "Fixed page/segment length mm (paginate + cut per page). "
+            "Omit for continuous unfixed-length stock (content height, one strip)"
+        ),
     )
     p.add_argument(
         "-n",
@@ -285,7 +310,10 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         "--post",
         choices=list(escpos.POST_ACTIONS),
         default="cut",
-        help="After each image/doc page: cut (default), keep (= cut), none (no cut)",
+        help=(
+            "After each strip/page: cut (default), keep (= cut), none (no cut). "
+            "Continuous jobs are a single strip so cut runs once at the end"
+        ),
     )
     orient = p.add_mutually_exclusive_group()
     orient.add_argument(
@@ -316,10 +344,13 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.add_argument(
         "--fit-count",
-        default="min",
+        default=None,
         metavar="C",
         dest="fit_count",
-        help="min (default) | normal | N — page budget after orientation match",
+        help=(
+            "min | normal | N — page budget after orientation match "
+            "(default: min; continuous media → one content-sized page)"
+        ),
     )
     p.add_argument(
         "--min-fill",
@@ -348,7 +379,7 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
         default=None,
         metavar="CSS",
         dest="font_sans",
-        help="Body/UI font-family (default: Segoe UI… + Noto Sans CJK)",
+        help="Body/UI font-family (default: Noto/DejaVu/Liberation + CJK)",
     )
     p.add_argument(
         "--font-serif",
@@ -461,7 +492,16 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
 
     p = sub.add_parser("raw", help="Send raw ESC/POS (stdin / --file / --command)")
     p.add_argument("-f", "--file", default=None)
-    p.add_argument("-c", "--command", default=None, help="hex bytes or UTF-8 text")
+    # dest must not be "command" — that name is the subparser selector
+    # (add_subparsers(dest="command")); overwriting it makes dispatch raise
+    # UnsupportedCommand with the hex payload as the "command".
+    p.add_argument(
+        "-c",
+        "--command",
+        dest="raw_command",
+        default=None,
+        help="hex bytes or UTF-8 text",
+    )
     p.add_argument(
         "--via",
         choices=["auto", "usblp", "cups", "net", "socket"],
@@ -469,9 +509,15 @@ def add_command_parsers(sub: argparse._SubParsersAction) -> None:
     )
     p.set_defaults(command="raw")
 
+    p = sub.add_parser(
+        "version",
+        help="Show aclas and component versions (labelutils, Pillow, …)",
+    )
+    p.set_defaults(command="version")
 
-def _resolve(g: GlobalOptions) -> tuple:
-    return pick_device_and_model(g)
+
+def _resolve(g: GlobalOptions, *, offline_ok: bool = False) -> tuple:
+    return pick_device_and_model(g, offline_ok=offline_ok)
 
 
 def run_status(g: GlobalOptions, args: argparse.Namespace) -> int:
@@ -582,7 +628,11 @@ def run_discover(g: GlobalOptions, args: argparse.Namespace) -> int:
 
 def run_media(g: GlobalOptions, args: argparse.Namespace) -> int:
     info, plugin = _resolve(g)
-    data = plugin.media(g, args, info)
+    try:
+        data = plugin.media(g, args, info)
+    except ValueError as e:
+        print(f"media: {e}", file=sys.stderr)
+        return 2
     if g.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
@@ -601,13 +651,25 @@ def run_feed(g: GlobalOptions, args: argparse.Namespace) -> int:
 
 
 def run_print(g: GlobalOptions, args: argparse.Namespace) -> int:
-    info, plugin = _resolve(g)
+    offline = bool(getattr(args, "preview", False))
+    info, plugin = _resolve(g, offline_ok=offline)
     return int(plugin.print_job(g, args, info))
 
 
 def run_raw(g: GlobalOptions, args: argparse.Namespace) -> int:
     info, plugin = _resolve(g)
     return int(plugin.raw_cmd(g, args, info))
+
+
+def run_version(g: GlobalOptions, args: argparse.Namespace) -> int:
+    from .versioninfo import collect_version_info, format_version_text
+
+    info = collect_version_info()
+    if g.json:
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.write(format_version_text(info))
+    return 0
 
 
 _HANDLERS = {
@@ -619,6 +681,7 @@ _HANDLERS = {
     "feed": run_feed,
     "print": run_print,
     "raw": run_raw,
+    "version": run_version,
 }
 
 

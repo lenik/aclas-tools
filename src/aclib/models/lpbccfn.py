@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
+from .. import cache
 from .. import cups as cups_mod
 from .. import escpos
 from ..device import DeviceInfo
@@ -115,6 +116,21 @@ class LpbccfnPlugin(ModelPlugin):
             )
         return items
 
+    def _cache_ids(self, info: Optional[DeviceInfo]) -> dict[str, str]:
+        return {
+            "serial": (info.serial if info else "") or "",
+            "vid_pid": (info.vid_pid if info else "") or "",
+            "model": self.name,
+        }
+
+    def _save_cache(
+        self, media: dict[str, Any], info: Optional[DeviceInfo], source: str
+    ) -> Path:
+        ids = self._cache_ids(info)
+        path = cache.save_media_cache(media, source=source, **ids)
+        cache.save_recent(model=self.name, serial=ids.get("serial") or "")
+        return path
+
     def media(
         self,
         g: GlobalOptions,
@@ -122,30 +138,117 @@ class LpbccfnPlugin(ModelPlugin):
         info: Optional[DeviceInfo],
     ) -> dict[str, Any]:
         topic = getattr(args, "topic", "info") or "info"
-        device = self.open_device(g, info)
+        if topic == "apply":
+            return self._media_apply(g, args, info)
+
         live_mm: Optional[int] = None
         try:
-            live_mm = self._query_width_mm(device)
+            live_mm = self._query_width_mm(self.open_device(g, info))
         except OSError:
             live_mm = None
-        width = live_mm if live_mm is not None else DEFAULT_WIDTH_MM
+        cached = cache.load_media_cache(**self._cache_ids(info))
+        cgeo = cache.cache_geometry(cached) if cached else {}
+        width = live_mm if live_mm is not None else (
+            cgeo.get("width_mm") if cgeo.get("width_mm") is not None else DEFAULT_WIDTH_MM
+        )
+        continuous = bool(cgeo.get("continuous")) if cached else True
+        height = None if continuous else cgeo.get("height_mm")
         data = {
             "paper_width_mm": width,
+            "width_mm": width,
+            "height_mm": height,
+            "continuous": continuous,
             "live": live_mm is not None,
             "dpi": escpos.HEAD_DPI,
             "printable_max_mm": 72,
             "supported_widths_mm": [40, 58, 60, 80],
-            "source": "gs_e_fn6" if live_mm is not None else "fallback",
+            "source": "gs_e_fn6" if live_mm is not None else (
+                "cache" if cached else "fallback"
+            ),
+            "cache": str(cache.media_cache_path(**self._cache_ids(info)))
+            if cached
+            else None,
         }
         if topic == "width":
             return {"paper_width_mm": width, "live": live_mm is not None}
+        if topic == "height":
+            return {
+                "height_mm": height,
+                "continuous": continuous,
+                "source": data["source"],
+            }
         if topic == "geom":
             return {
                 "width_mm": width,
+                "height_mm": height,
+                "continuous": continuous,
                 "dpi": escpos.HEAD_DPI,
                 "live": live_mm is not None,
+                "source": data["source"],
             }
         return data
+
+    def _media_apply(
+        self,
+        g: GlobalOptions,
+        args: argparse.Namespace,
+        info: Optional[DeviceInfo],
+    ) -> dict[str, Any]:
+        """Persist current media to ~/.cache/aclas-tools (like xprinter-tools).
+
+        ESC/POS has no SIZE command — apply is local cache only. Omit --height
+        or pass --continuous for infinite-length / unfixed stock.
+        """
+        cached = cache.load_media_cache(**self._cache_ids(info))
+        cgeo = cache.cache_geometry(cached) if cached else {}
+
+        width = getattr(args, "width", None)
+        if width is None:
+            try:
+                width = self._query_width_mm(self.open_device(g, info))
+            except OSError:
+                width = None
+        if width is None:
+            width = cgeo.get("width_mm")
+        if width is None:
+            width = DEFAULT_WIDTH_MM
+        width_f = float(width)
+        if width_f <= 0:
+            raise ValueError("--width must be > 0")
+
+        want_continuous = bool(getattr(args, "continuous", False))
+        height = getattr(args, "height", None)
+        if height is not None and want_continuous:
+            raise ValueError("media apply: use either --height or --continuous, not both")
+        if height is not None:
+            height_f = float(height)
+            if height_f <= 0:
+                raise ValueError("--height must be > 0")
+            continuous = False
+        else:
+            # Default apply (and explicit --continuous): infinite-length stock.
+            continuous = True
+            height_f = None
+
+        media = {
+            "width_mm": width_f,
+            "height_mm": height_f,
+            "continuous": continuous,
+            "usable_for_print": True,
+        }
+        path = self._save_cache(media, info, source="media apply")
+        return {
+            "applied": True,
+            "width_mm": width_f,
+            "height_mm": height_f,
+            "continuous": continuous,
+            "cache": str(path),
+            "note": (
+                "infinite-length / unfixed stock (fit-count=min → one content-sized page)"
+                if continuous
+                else "fixed segment length"
+            ),
+        }
 
     def cutter(
         self,
@@ -188,19 +291,67 @@ class LpbccfnPlugin(ModelPlugin):
         args: argparse.Namespace,
         info: Optional[DeviceInfo],
     ) -> escpos.PaperGeometry:
-        """--width (else live GS ( E, else 60 mm); --height defaults to width."""
+        """CLI > live GS ( E width > local media cache. Never invent height.
+
+        Continuous / infinite-length media (omit --height, or cache with
+        continuous=true): tall virtual page for layout; emit path sizes to
+        content. ``fit-count=min`` then resolves to a single page whose
+        length follows the ink. Pass ``--height N`` (or cache a fixed height
+        via ``media apply --height``) for fixed segment pagination.
+        """
         width = getattr(args, "width", None)
+        height = getattr(args, "height", None)
+        source = "cli"
+
+        cached = cache.load_media_cache(**self._cache_ids(info))
+        cgeo = cache.cache_geometry(cached) if cached else {}
+
         if width is None:
             try:
                 width = self._query_width_mm(self.open_device(g, info))
-            except OSError:
+                if width is not None:
+                    source = "printer"
+            except (OSError, TypeError, ValueError):
                 width = None
-        width_mm = float(width or DEFAULT_WIDTH_MM)
-        height = getattr(args, "height", None)
-        height_mm = float(height) if height is not None else width_mm
-        if width_mm <= 0 or height_mm <= 0:
-            raise ValueError("--width / --height must be > 0")
-        return escpos.PaperGeometry(width_mm=width_mm, height_mm=height_mm)
+        if width is None and cgeo.get("width_mm") is not None:
+            width = cgeo["width_mm"]
+            source = "cache"
+        if width is None:
+            width = DEFAULT_WIDTH_MM
+            source = "fallback"
+
+        width_mm = float(width)
+        if width_mm <= 0:
+            raise ValueError("--width must be > 0")
+
+        if height is not None:
+            height_mm = float(height)
+            if height_mm <= 0:
+                raise ValueError("--height must be > 0")
+            print(f"geometry source: {source}", file=sys.stderr)
+            return escpos.PaperGeometry(
+                width_mm=width_mm, height_mm=height_mm, continuous=False
+            )
+
+        # No CLI --height: cache fixed height, else continuous (linerless default).
+        if cached and not cgeo.get("continuous") and cgeo.get("height_mm") is not None:
+            print(f"geometry source: cache", file=sys.stderr)
+            return escpos.PaperGeometry(
+                width_mm=width_mm,
+                height_mm=float(cgeo["height_mm"]),
+                continuous=False,
+            )
+
+        # Infinite-length stock: layout uses a tall virtual page; strip length
+        # follows content. fit-count=min → one page.
+        if source == "cli":
+            source = "continuous"
+        print(f"geometry source: {source} (continuous)", file=sys.stderr)
+        return escpos.PaperGeometry(
+            width_mm=width_mm,
+            height_mm=escpos.CONTINUOUS_LAYOUT_HEIGHT_MM,
+            continuous=True,
+        )
 
     def _glyph_job(self, args: argparse.Namespace, width_mm: int) -> Optional[bytes]:
         """Built-in ESC/POS glyph jobs: --test / --wifi-qr / --qr / --text."""
@@ -238,54 +389,61 @@ class LpbccfnPlugin(ModelPlugin):
         post: escpos.PostAction,
     ) -> list[tuple[bytes, Any, str]]:
         """Rasterize image/doc FILEs → [(job, plan or None, description)]."""
-        from .. import docprint, imageprint
+        import labelutils
+
+        from ..escpos_backend import BACKEND
 
         if getattr(args, "landscape", False):
-            orientation: imageprint.OrientationName = "landscape"
+            orientation: labelutils.OrientationName = "landscape"
         elif getattr(args, "portrait", False):
             orientation = "portrait"
         else:
             orientation = "auto"
 
-        font_size_pt = imageprint.parse_length_pt(
+        font_size_pt = labelutils.parse_length_pt(
             getattr(args, "font_size", None),
             default_unit="pt",
-            default=imageprint.DEFAULT_DOC_BODY_FONT_PT,
+            default=labelutils.DEFAULT_DOC_BODY_FONT_PT,
         )
         assert font_size_pt is not None
-        min_font_pt = imageprint.parse_length_pt(
+        min_font_pt = labelutils.parse_length_pt(
             getattr(args, "min_font_size", None),
             default_unit="pt",
-            default=imageprint.DEFAULT_MIN_FONT_PT,
+            default=labelutils.DEFAULT_MIN_FONT_PT,
             font_pt=font_size_pt,
         )
         assert min_font_pt is not None
         if min_font_pt <= 0:
             raise ValueError("--min-font-size must be > 0")
         margin_text = getattr(args, "margin", None)
-        margins = imageprint.MarginsMm.parse(
+        margins = labelutils.MarginsMm.parse(
             margin_text,
             ref_mm=geo.width_mm,
             font_pt=font_size_pt,
         )
         scale_up = bool(getattr(args, "scale_up", False))
-        img_scale, img_fit = imageprint.resolve_scale_fit(
+        continuous = bool(getattr(geo, "continuous", False))
+        # Continuous roll: fit to width (height follows content). Fixed pages
+        # keep image default "fit" / doc default "none".
+        img_default = "fit-width" if continuous else "fit"
+        doc_default = "fit-width" if continuous else "none"
+        img_scale, img_fit = labelutils.resolve_scale_fit(
             scale=getattr(args, "scale", None),
             fit=getattr(args, "fit", None),
             scale_up=scale_up,
-            default_scale="fit",
+            default_scale=img_default,
         )
         # Docs: --scale fit without --fit ⇒ contain (whole text on the page).
         doc_fit_cli = getattr(args, "fit", None)
-        doc_scale, doc_fit = imageprint.resolve_scale_fit(
+        doc_scale, doc_fit = labelutils.resolve_scale_fit(
             scale=getattr(args, "scale", None),
             fit=doc_fit_cli,
             scale_up=scale_up,
-            default_scale="none",
+            default_scale=doc_default,
         )
         if doc_fit_cli is None and doc_scale == "fit" and doc_fit == "cover":
             doc_fit = "contain"
-        dither, threshold, adjust, _image_type = imageprint.resolve_image_render(
+        dither, threshold, adjust, _image_type = labelutils.resolve_image_render(
             image_type=getattr(args, "image_type", None),
             dither=getattr(args, "dither", None),
             threshold=getattr(args, "threshold", None),
@@ -295,30 +453,34 @@ class LpbccfnPlugin(ModelPlugin):
             channel=getattr(args, "channel", None),
         )
         threshold_locked = getattr(args, "threshold", None) is not None
-        fit_count = imageprint.parse_fit_count(
+        # Default min: with continuous / infinite-length media the tall page
+        # makes min resolve to 1 and the emit path sizes the strip to content.
+        fit_count = labelutils.parse_fit_count(
             getattr(args, "fit_count", None), default="min"
         )
         min_fill_arg = getattr(args, "min_fill", None)
         min_fill = (
-            float(min_fill_arg) if min_fill_arg is not None else imageprint.DEFAULT_MIN_FILL
+            float(min_fill_arg) if min_fill_arg is not None else labelutils.DEFAULT_MIN_FILL
         )
         if not 0.0 < min_fill <= 1.0:
             raise ValueError("--min-fill must be in (0, 1]")
         line_height = getattr(args, "line_height", None)
-        fonts = docprint.DocFonts(
+        # Empty stacks ⇒ DocFonts.clamp() fills DEFAULT_FONT_*; pass "" rather
+        # than the name tuples (clamp also accepts tuples for older callers).
+        fonts = labelutils.DocFonts(
             family=getattr(args, "font_family", None) or "",
-            sans=getattr(args, "font_sans", None) or docprint.DEFAULT_FONT_SANS,
-            serif=getattr(args, "font_serif", None) or docprint.DEFAULT_FONT_SERIF,
-            mono=getattr(args, "font_mono", None) or docprint.DEFAULT_FONT_MONO,
+            sans=getattr(args, "font_sans", None) or "",
+            serif=getattr(args, "font_serif", None) or "",
+            mono=getattr(args, "font_mono", None) or "",
             size_pt=font_size_pt,
             line_height=float(line_height) if line_height is not None else 1.35,
         ).clamp()
 
-        images, docs, unknown = docprint.classify_inputs(files)
+        images, docs, unknown = labelutils.classify_inputs(files)
         typed_docs: list[tuple[Path, Optional[str]]] = [(d, None) for d in docs]
         bad: list[str] = []
         for u in unknown:
-            if docprint.looks_like_text(u):
+            if labelutils.looks_like_text(u):
                 typed_docs.append((u, ".txt"))
             else:
                 bad.append(str(u))
@@ -327,14 +489,14 @@ class LpbccfnPlugin(ModelPlugin):
 
         out: list[tuple[bytes, Any, str]] = []
         if images:
-            for job, plan in imageprint.render_images(
+            for job, plan in labelutils.render_images(
                 images,
                 geo,
                 orientation=orientation,
                 dither=dither,
                 margins=margins,
                 threshold=threshold,
-                dpi=escpos.DPI,
+                backend=BACKEND,
                 copies=copies,
                 post=post,
                 scale=img_scale,
@@ -348,7 +510,7 @@ class LpbccfnPlugin(ModelPlugin):
                 out.append((job, plan, plan.path))
         for doc, doc_type in typed_docs:
             try:
-                rendered = docprint.render_document_pages(
+                rendered = labelutils.render_document_pages(
                     doc,
                     geo,
                     scale=doc_scale,
@@ -362,7 +524,7 @@ class LpbccfnPlugin(ModelPlugin):
                     dither=dither,
                     margins=margins,
                     threshold=threshold,
-                    dpi=escpos.DPI,
+                    backend=BACKEND,
                     copies=copies,
                     post=post,
                     adjust=adjust,
@@ -442,11 +604,17 @@ class LpbccfnPlugin(ModelPlugin):
 
         payload = b"".join(job for job, _plan, _desc in jobs)
         if preview:
-            from .. import imageprint
+            import labelutils
+
+            from ..escpos_backend import BACKEND
 
             print("print --preview (no print)")
+            if geo.continuous:
+                paper = f"{geo.width_mm:g}mm continuous"
+            else:
+                paper = f"{geo.width_mm:g}x{geo.height_mm:g}mm"
             print(
-                f"paper: {geo.width_mm:g}x{geo.height_mm:g}mm "
+                f"paper: {paper} "
                 f"@{escpos.DPI}dpi post={post} copies={copies}"
             )
             plans: list[Any] = []
@@ -455,21 +623,33 @@ class LpbccfnPlugin(ModelPlugin):
                 if plan is None:
                     print(f"  {desc}")
                 else:
-                    for line in imageprint.plan_summary(plan):
+                    for line in labelutils.plan_summary(plan, size_label="paper"):
                         print(f"  {line}")
                     plans.append(plan)
                 print(f"  bytes: {len(job)}")
+            if geo.continuous:
+                heights = [
+                    getattr(plan, "label_h_mm", None)
+                    for _job, plan, _d in jobs
+                    if plan is not None
+                ]
+                height_s = (
+                    f"{max(h for h in heights if h is not None):g}"
+                    if any(h is not None for h in heights)
+                    else "auto"
+                )
+            else:
+                height_s = f"{geo.height_mm:g}"
             print(
                 f"bytes={len(payload)} width_mm={width_mm} "
-                f"height_mm={geo.height_mm:g} pages={len(jobs)} via={via}"
+                f"height_mm={height_s} pages={len(jobs)} via={via}"
             )
             if g.verbose > 1 or (g.verbose and not files):
                 print(payload.hex())
-            written = imageprint.write_preview_pdfs(
+            written = labelutils.write_preview_pdfs(
                 plans,
                 output=getattr(args, "output", None),
-                dpi=escpos.DPI,
-                mm_to_dots=escpos.mm_to_dots,
+                backend=BACKEND,
                 open_viewer=getattr(args, "output", None) is None,
                 temp_prefix="aclas-preview-",
             )
@@ -500,15 +680,27 @@ class LpbccfnPlugin(ModelPlugin):
                         f"factor={plan.scale_factor:g} dither={plan.dither}",
                         file=sys.stderr,
                     )
-        return self._send(g, info, payload, title="aclas print", via=via)
+        rc = self._send(g, info, payload, title="aclas print", via=via)
+        if rc == 0:
+            to_cache: dict[str, Any] = {
+                "width_mm": geo.width_mm,
+                "continuous": bool(geo.continuous),
+                "usable_for_print": True,
+            }
+            if geo.continuous:
+                to_cache["height_mm"] = None
+            else:
+                to_cache["height_mm"] = geo.height_mm
+            self._save_cache(to_cache, info, source="print")
+        return rc
 
     def raw_cmd(self, g, args, info) -> int:
         data = b""
         if getattr(args, "file", None):
             data = Path(args.file).read_bytes()
-        elif getattr(args, "command", None):
+        elif getattr(args, "raw_command", None):
             # hex bytes like "1b 40" or ascii text
-            cmd = args.command
+            cmd = args.raw_command
             try:
                 data = bytes.fromhex(cmd.replace(",", " "))
             except ValueError:

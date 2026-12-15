@@ -31,7 +31,7 @@ File: aclas.info,  Node: aclas-tools User Guide,  Prev: Top,  Up: Top
 ************************
 
 Lenik <aclas-tools@bodz.net>
-version 0.1.0, 2026 Table of Contents
+version 0.0.0-10c3990-dirty, 2026 Table of Contents
    • *note 1.  Introduction: #_introduction.
    • *note 2.  Device access: #_device_access.
         • *note 2.1.  Network: #_network.
@@ -116,10 +116,12 @@ File: aclas.info,  Node: 4 QR labels,  Next: 5 Models,  Prev: 3 Paper width,  Up
 1.4 4. QR labels
 ================
 
-QR printing uses Epson-compatible *GS ( k* (model 2, ECC M, store +
-print).  Text is encoded as *GB18030* (Aclas character set).  Layout
-matches the Wi-Fi sticker used by ‘nm-connection-screen’: centered
-title, QR, SSID / password lines, then feed-and-cut (‘GS V 65 n’).
+QR printing is host-rasterized with python-qrcode and sent as *GS v 0*
+(ECC M). Native Epson *GS ( k* is not used -- LPBCCFN firmware rejects
+it with an on-paper unsupported-command error per function.  Text is
+encoded as *GB18030* (Aclas character set).  Layout matches the Wi-Fi
+sticker used by ‘nm-connection-screen’: centered title, QR, SSID /
+password lines, then feed-and-cut (‘GS V 65 n’).
 
 aclas print --wifi-qr 'WIFI:T:WPA;S:Home;P:secret;;' --ssid Home --large
 aclas print --qr 'https://example.com' --title Demo --line 'scan me'
@@ -135,8 +137,8 @@ Plugin             Hardware
 ‘lpbccfn’          Aclas LPBCCFN / LPB3X-class USB (‘0483:5840’), 203
                    dpi, linerless + cutter
 
-   Version 0.1.0
-Last updated 2026-12-14 13:00:34 +0800
+   Version 0.0.0-10c3990-dirty
+Last updated 2026-12-15 00:03:14 +0800
 
 
 
@@ -144,18 +146,18 @@ Tag Table:
 Node: Top73
 Node: aclas-tools User Guide411
 Ref: #aclas-tools-user-guide535
-Node: 1 Introduction961
-Ref: #_introduction1098
-Node: 2 Device access1473
-Ref: #_device_access1634
-Node: 21 Network2146
-Ref: #_network2246
-Node: 3 Paper width2559
-Ref: #_paper_width2713
-Node: 4 QR labels2908
-Ref: #_qr_labels3051
-Node: 5 Models3474
-Ref: #_models3589
+Node: 1 Introduction975
+Ref: #_introduction1112
+Node: 2 Device access1487
+Ref: #_device_access1648
+Node: 21 Network2160
+Ref: #_network2260
+Node: 3 Paper width2573
+Ref: #_paper_width2727
+Node: 4 QR labels2922
+Ref: #_qr_labels3065
+Node: 5 Models3614
+Ref: #_models3729
 
 End Tag Table
 
